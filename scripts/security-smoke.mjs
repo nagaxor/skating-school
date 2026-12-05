@@ -76,7 +76,7 @@ try {
   check("cannot deactivate yourself", (await call("/api/users/status", { method: "PATCH", cookie: A, body: { userId: "self", active: false } })).status !== 200);
 
   const svg = await call("/api/admission", { method: "POST", body: { photo: "data:image/svg+xml;base64,PHN2Zy8+" } });
-  check("SVG / non-raster photo rejected", svg.status === 400 && !!svg.data?.details?.photo);
+  check("SVG / non-raster photo rejected", svg.status === 400 && !!svg.data?.fields?.photo);
 
   const badOrigin = await fetch(BASE + "/api/auth", { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://evil.example" }, body: "{}" });
   check("cross-origin POST rejected", badOrigin.status === 403);
@@ -233,12 +233,14 @@ console.log("\n— RBAC matrix —");
   check("re-issue cancels old card", rot.status === 200 && (await call("/api/attendance/scan", { method: "POST", cookie: cookies.instructor, body: { code: card.data.payload } })).status === 404);
 
   // ── Staff admission ──────────────────────────────────────────────────
-  const admBody = (gAcc) => ({ name: "Admitted Kid", mobile: "01700000000", clubId: club.data?.id, program: "Beginner",
+  let regSeq = 0;
+  const uniqReg = () => `2018${String(t).slice(-9).padStart(9, "0")}${String(++regSeq).padStart(4, "0")}`.slice(0, 17);
+  const admBody = (gAcc, over = {}) => ({ name: "Admitted Kid", mobile: "01700000000", clubId: club.data?.id, program: "Beginner",
     presentAddress: "House 1, Road 2, Dhaka", sameAsPresent: true, permanentAddress: "House 1, Road 2, Dhaka",
-    fatherName: "Father Name", fatherNid: "123456", fatherOccupation: "Engineer", fatherOccupationType: "Others", fatherMobile: "01700000001",
-    motherName: "Mother Name", motherNid: "654321", motherOccupation: "Doctor", motherOccupationType: "Govt.", motherMobile: "01700000002",
-    dob: { day: "05", month: "06", year: "2018" }, birthReg: "2018123", bloodGroup: "O+", presentSchool: "Test School",
-    religion: "ISLAM", gender: "MALE", shift: "MORNING", guardianAccount: gAcc });
+    fatherName: "Father Name", fatherNid: "1234567890", fatherOccupation: "Engineer", fatherOccupationType: "Others", fatherMobile: "01700000001",
+    motherName: "Mother Name", motherNid: "6543210987", motherOccupation: "Doctor", motherOccupationType: "Govt.", motherMobile: "01700000002",
+    dob: { day: "05", month: "06", year: "2018" }, birthReg: uniqReg(), bloodGroup: "O+", presentSchool: "Test School",
+    religion: "ISLAM", gender: "MALE", shift: "MORNING", guardianAccount: gAcc, ...over });
   check("instructor cannot create guardian accounts via admission", (await call("/api/admissions", { method: "POST", cookie: cookies.instructor, body: admBody({ mode: "new", name: "X Y", email: `x-${t}@local.test`, password: "Pass-word-1", relation: "Father" }) })).status === 403);
   const adm = await call("/api/admissions", { method: "POST", cookie: A, body: admBody({ mode: "new", name: "Admit Parent", email: `adm-g-${t}@local.test`, password: "Admit-pass-1", relation: "Father" }) });
   check("admin admission creates student + guardian + QR", adm.status === 201 && !!adm.data?.studentId && /\/scan\//.test(adm.data?.qr || "") && adm.data?.guardian?.created);
@@ -250,6 +252,60 @@ console.log("\n— RBAC matrix —");
   const insAdm = await call("/api/admissions", { method: "POST", cookie: cookies.instructor, body: admBody({ mode: "none" }) });
   check("instructor admission pinned to own branch", insAdm.status === 201);
   if (insAdm.data?.studentId) made.students.push(insAdm.data.studentId);
+
+  // ── Admission input validation (each must be REJECTED, nothing created) ──
+  const none = { mode: "none" };
+  const PNG_SIG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const bad = [
+    ["HTML/script in name", { name: "<script>alert(1)</script>" }],
+    ["bidi override in name", { name: "Kid‮gnp.exe" }],
+    ["emoji/symbols in name", { name: "Kid 😀 {x}" }],
+    ["non-BD mobile", { mobile: "12345" }],
+    ["letters in mobile", { mobile: "0171234567a" }],
+    ["short NID", { fatherNid: "12345" }],
+    ["11-digit NID", { motherNid: "12345678901" }],
+    ["short birth reg", { birthReg: "2018123" }],
+    ["HTML in address", { presentAddress: "House 1 <img src=x onerror=alert(1)>" }],
+    ["formula-ish school", { presentSchool: "=HYPERLINK(\"http://x\")" }],
+    ["blood group not in list", { bloodGroup: "Z+" }],
+    ["31 February", { dob: { day: "31", month: "02", year: "2018" } }],
+    ["day 00", { dob: { day: "00", month: "02", year: "2018" } }],
+    ["future birth year", { dob: { day: "01", month: "01", year: String(new Date().getFullYear() + 1) } }],
+    ["age under 2", { dob: { day: "01", month: "01", year: String(new Date().getFullYear()) } }],
+    ["unknown field (mass assignment)", { role: "admin" }],
+    ["object instead of string", { name: { $ne: "" } }],
+    ["SVG photo", { photo: "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" }],
+    ["photo bytes don't match type", { photo: "data:image/jpeg;base64," + PNG_SIG }],
+    ["guardian name with HTML", {}, { mode: "new", name: "<b>x</b>", email: `bad-${t}@local.test`, password: "Admit-pass-1", relation: "Father" }],
+    ["guardian bad phone", {}, { mode: "new", name: "Good Name", email: `bad2-${t}@local.test`, phone: "999", password: "Admit-pass-1", relation: "Father" }],
+    ["guardian extra field", {}, { mode: "new", name: "Good Name", email: `bad3-${t}@local.test`, password: "Admit-pass-1", relation: "Father", role: "admin" }],
+  ];
+  for (const [label, over, g] of bad) {
+    const res = await call("/api/admissions", { method: "POST", cookie: A, body: admBody(g || none, over) });
+    check(`admission rejects ${label}`, res.status === 400, `status ${res.status}`);
+    if (res.data?.studentId) made.students.push(res.data.studentId);
+  }
+  const big = await fetch(BASE + "/api/admissions", { method: "POST", headers: { "Content-Type": "application/json", Origin: BASE, Cookie: A }, body: JSON.stringify(admBody(none, { photo: "data:image/png;base64," + "A".repeat(800_000) })) });
+  check("admission rejects an oversized body (413)", big.status === 413, `status ${big.status}`);
+  const form = await fetch(BASE + "/api/admissions", { method: "POST", headers: { "Content-Type": "text/plain", Origin: BASE, Cookie: A }, body: JSON.stringify(admBody(none)) });
+  check("admission rejects non-JSON content type (415)", form.status === 415, `status ${form.status}`);
+  // Accepted + normalised: Bangla name, Bangla digits / +88 / dashes in phone, spaces collapsed, invisible chars stripped.
+  const okReg = uniqReg();
+  const good = await call("/api/admissions", { method: "POST", cookie: A, body: admBody(none, { name: "  আরিফ   Rahman​ ", mobile: "+880 1712-345678", fatherMobile: "০১৭১২৩৪৫৬৭৮", birthReg: okReg, photo: "data:image/png;base64," + PNG_SIG }) });
+  check("admission accepts Bangla name + Bangla/+88 phone numbers", good.status === 201, `status ${good.status} ${JSON.stringify(good.data?.fields || good.data?.error || "")}`);
+  if (good.data?.studentId) {
+    made.students.push(good.data.studentId);
+    const st = await call(`/api/students?id=${good.data.studentId}`, { cookie: A });
+    const row = Array.isArray(st.data) ? st.data[0] : st.data;
+    check("admission stores normalised values", row?.name === "আরিফ Rahman" && row?.phone === "01712345678", `${row?.name}|${row?.phone}`);
+  }
+  check("duplicate birth registration rejected (409)", (await call("/api/admissions", { method: "POST", cookie: A, body: admBody(none, { birthReg: okReg }) })).status === 409);
+  const inactiveClub = await call("/api/clubs", { method: "POST", cookie: A, body: { name: `Closed ${t}`, location: "Nowhere" } });
+  if (inactiveClub.data?.id) {
+    made.clubs.push(inactiveClub.data.id);
+    await call("/api/clubs", { method: "PATCH", cookie: A, body: { id: inactiveClub.data.id, status: "inactive" } });
+    check("admission into an inactive branch rejected", (await call("/api/admissions", { method: "POST", cookie: A, body: admBody(none, { clubId: inactiveClub.data.id }) })).status === 400);
+  }
 
   // cleanup
   for (const s of made.students) if (s) await call(`/api/students?id=${s}`, { method: "DELETE", cookie: A });

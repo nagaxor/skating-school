@@ -64,7 +64,7 @@ export async function createAdmission(data, { clubId, dob, guardian }) {
         data: { email: g.email, password: guardianHash, name: g.name, phone: g.phone || null, role: "guardian", avatar: initialsOf(g.name) },
       });
     } else if (guardian?.existingId) {
-      guardianUser = await tx.user.findFirst({ where: { id: guardian.existingId, role: "guardian" } });
+      guardianUser = await tx.user.findFirst({ where: { id: guardian.existingId, role: "guardian", active: true } });
       if (!guardianUser) throw Object.assign(new Error("Guardian not found"), { code: "GUARDIAN_NOT_FOUND" });
     }
     if (guardianUser) {

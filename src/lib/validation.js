@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { rules, cleanText, digitsOnly, normalizeMobile, BLOOD_GROUPS } from "@/lib/input-rules";
 
 export const emailSchema = z.string().trim().toLowerCase().email().max(254);
 // Policy for any NEW password (account creation, admission, password change).
@@ -10,7 +11,22 @@ export const PASSWORD_HINT = "At least 8 characters, with a letter and a number"
 export const isStrongPassword = (v) => typeof v === "string" && v.length >= 8 && v.length <= 128 && /[A-Za-z]/.test(v) && /\d/.test(v);
 // Only real raster images as base64 data URLs (no SVG: it can carry script).
 export const photoDataUrlSchema = z.string().max(400_000)
-  .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/, "Photo must be a PNG, JPEG or WebP image");
+  .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/, "Photo must be a PNG, JPEG or WebP image")
+  .refine(photoBytesMatch, "The photo file is damaged or isn't the image type it claims to be");
+// Magic-byte check: the decoded data must start with the signature of the
+// declared type (stops polyglots / renamed files) and be ≤ 300 KB.
+function photoBytesMatch(v) {
+  const [, type, b64] = v.match(/^data:image\/(png|jpeg|webp);base64,(.*)$/) || [];
+  if (!b64 || b64.length % 4 !== 0) return false;
+  let head;
+  try { head = atob(b64.slice(0, 24)); } catch { return false; }
+  if ((b64.length * 3) / 4 > 300 * 1024) return false;
+  const bytes = [...head].map((ch) => ch.charCodeAt(0));
+  const starts = (sig, at = 0) => sig.every((b, i) => bytes[at + i] === b);
+  if (type === "png") return starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  if (type === "jpeg") return starts([0xff, 0xd8, 0xff]);
+  return starts([0x52, 0x49, 0x46, 0x46]) && starts([0x57, 0x45, 0x42, 0x50], 8); // RIFF....WEBP
+}
 export const idSchema = z.string().trim().min(1).max(100);
 export const programSchema = z.enum(["Beginner", "Intermediate", "Advanced"]);
 export const paymentMethodSchema = z.enum(["cash", "bkash", "nagad", "rocket", "bank_transfer"]);
@@ -80,43 +96,57 @@ export const instructorUpdateSchema = z.object({
   clubId: idSchema.nullable().optional(),
 });
 
-// Full public admission form. Photo is a data: URL capped well above the
-// form's own stated 200KB source-image limit to allow for base64 overhead
-// (~33%) plus a JPEG/PNG header margin.
-const requiredText = (min, max) => z.string().trim().min(min, "Required").max(max);
+// Full admission form (public + staff). Every text field is normalised
+// (cleanText: NFC, invisible/bidi chars removed, spaces collapsed) and then
+// checked against an ALLOW-list from lib/input-rules.js, the same rules the
+// browser form shows inline. Numbers (mobile, NID, birth reg) are stored digits-only.
+const ruleField = (check, { multiline = false } = {}) =>
+  z.string().max(2000).transform((v) => cleanText(v, { multiline })).superRefine((v, c) => {
+    const m = check(v); if (m) c.addIssue({ code: "custom", message: m });
+  });
+const nameField = (who) => ruleField((v) => rules.name(v, who));
+const orgField = (what, max) => ruleField((v) => rules.org(v, what, max));
+const addressField = ruleField(rules.address, { multiline: true });
+const mobileField = z.string().max(30).superRefine((v, c) => { const m = rules.mobile(v); if (m) c.addIssue({ code: "custom", message: m }); }).transform(normalizeMobile);
+const optionalMobileField = z.string().max(30).optional().or(z.literal(""))
+  .superRefine((v, c) => { const m = rules.optionalMobile(v || ""); if (m) c.addIssue({ code: "custom", message: m }); })
+  .transform((v) => (v ? normalizeMobile(v) : ""));
+const digitsField = (check) => z.string().max(40).superRefine((v, c) => { const m = check(v); if (m) c.addIssue({ code: "custom", message: m }); }).transform(digitsOnly);
 const dobSchema = z.object({
-  day: z.string().regex(/^([0-2][0-9]|3[01])$/),
+  day: z.string().regex(/^(0[1-9]|[12][0-9]|3[01])$/),
   month: z.string().regex(/^(0[1-9]|1[0-2])$/),
   year: z.string().regex(/^(19|20)\d{2}$/),
-});
+}).superRefine((d, c) => { const m = rules.dob(d.day, d.month, d.year); if (m) c.addIssue({ code: "custom", message: m }); });
+export const personNameSchema = nameField("name");
+export const bdMobileSchema = mobileField;
 
 export const admissionSchema = z.object({
-  name: z.string().trim().min(2).max(100),
-  email: emailSchema,
+  name: nameField("student's full name"),
+  email: emailSchema.refine((v) => !rules.email(v), "Enter a valid email address"),
   password: passwordSchema,
-  mobile: z.string().trim().min(6).max(30),
+  mobile: mobileField,
   clubId: idSchema.nullable().optional(),
 
-  presentAddress: z.string().trim().min(5).max(2000),
+  presentAddress: addressField,
   sameAsPresent: z.boolean().optional(),
-  permanentAddress: z.string().trim().min(5).max(2000),
+  permanentAddress: addressField,
 
-  fatherName: z.string().trim().min(2).max(100),
-  fatherNid: requiredText(2, 50),
-  fatherOccupation: requiredText(2, 100),
+  fatherName: nameField("father's name"),
+  fatherNid: digitsField(rules.nid),
+  fatherOccupation: orgField("the occupation", 100),
   fatherOccupationType: z.enum(["Govt.", "Non Govt.", "Others"]),
-  fatherMobile: requiredText(6, 30),
+  fatherMobile: mobileField,
 
-  motherName: z.string().trim().min(2).max(100),
-  motherNid: requiredText(2, 50),
-  motherOccupation: requiredText(2, 100),
+  motherName: nameField("mother's name"),
+  motherNid: digitsField(rules.nid),
+  motherOccupation: orgField("the occupation", 100),
   motherOccupationType: z.enum(["Govt.", "Non Govt.", "Others"]),
-  motherMobile: requiredText(6, 30),
+  motherMobile: mobileField,
 
   dob: dobSchema,
-  birthReg: requiredText(2, 50),
-  bloodGroup: requiredText(1, 10),
-  presentSchool: requiredText(2, 150),
+  birthReg: digitsField(rules.birthReg),
+  bloodGroup: z.enum(BLOOD_GROUPS),
+  presentSchool: orgField("the school name", 150),
   religion: z.enum(["ISLAM", "HINDU", "CHRISTIAN"]),
   gender: z.enum(["MALE", "FEMALE"]),
 
@@ -125,7 +155,7 @@ export const admissionSchema = z.object({
   photo: photoDataUrlSchema,
 
   agree: z.literal(true, { errorMap: () => ({ message: "You must confirm the information is correct" }) }),
-});
+}).strict();
 // Guardian portal
 const relationSchema = z.enum(["Father", "Mother", "Guardian"]);
 export const guardianCreateSchema = z.object({
@@ -148,8 +178,8 @@ export const staffAdmissionSchema = admissionSchema
   .extend({
     photo: photoDataUrlSchema.optional().or(z.literal("")),
     guardianAccount: z.discriminatedUnion("mode", [
-      z.object({ mode: z.literal("none") }),
-      z.object({ mode: z.literal("new"), name: z.string().trim().min(2).max(100), email: emailSchema, phone: z.string().trim().max(30).optional().or(z.literal("")), password: passwordSchema, relation: relationSchema }),
-      z.object({ mode: z.literal("existing"), guardianId: idSchema, relation: relationSchema }),
+      z.object({ mode: z.literal("none") }).strict(),
+      z.object({ mode: z.literal("new"), name: nameField("guardian's name"), email: emailSchema.refine((v) => !rules.email(v), "Enter a valid email address"), phone: optionalMobileField, password: passwordSchema, relation: relationSchema }).strict(),
+      z.object({ mode: z.literal("existing"), guardianId: idSchema, relation: relationSchema }).strict(),
     ]),
   });

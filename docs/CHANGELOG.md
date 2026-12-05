@@ -1,5 +1,10 @@
 # Changelog (newest first; one entry per change)
 
+- **2026-12-05** — **Admission input hardening** (staff /dashboard/admissions/new + public /admission). New shared `lib/input-rules.js` (allow-list rules used by the form AND Zod):
+  Unicode names (Bangla OK), BD mobile `01[3-9]xxxxxxxx` (+88, Bangla digits normalised), NID 10/13/17, birth reg 17, addresses/schools without < > " ` { } =,
+  invisible chars stripped, bidi overrides rejected, real dates + age 2–70, blood group enum, `.strict()` (no extra fields). Photo: magic bytes must match type, ≤300 KB.
+  Routes: `readJsonBody` (600 KB cap, JSON only → 413/415), staff limit 60/h, active branch only, active guardian only, duplicate birth reg → 409; errors now `fields`.
+  Form shows server field errors inline, caps lengths, accepts only JPG/PNG/WebP ≤15 MB. Smoke 96/96 (+28 attack cases).
 - **2026-12-05** — Compressed CLAUDE.md (41 KB → ~4 KB core) to save tokens. Details moved to docs/REFERENCE.md, history to docs/CHANGELOG.md.
 - **2026-12-05** — **QR fix: "no usable data found" on phone cameras.** Cards now encode a link (`/scan/<token>`) instead of the plain text `OSS1:`.
   New pages `/scan/[token]` (redirect) and `/dashboard/scan/[token]` (marks present, shows the result); RBAC route `/dashboard/scan` → attendance.scan;

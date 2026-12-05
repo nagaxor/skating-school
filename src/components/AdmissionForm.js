@@ -7,8 +7,18 @@ import { Icon } from "@/components/Icons";
 import { Logo, LogoMark, RinkLines } from "@/components/Brand";
 import QrCard from "@/components/QrCard";
 import { generatePassword, strongPassword, PASSWORD_HINT } from "@/components/AccountActions";
+import { rules, toAsciiDigits } from "@/lib/input-rules";
 
 const MAX_PHOTO_BYTES = 200 * 1024; // matches the school's own stated limit
+const MAX_UPLOAD_BYTES = 15 * 1024 * 1024; // refuse huge files before decoding them
+const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+// Hard input caps (the server enforces its own limits too).
+const MAX_LEN = { presentAddress: 500, permanentAddress: 500, presentSchool: 150, email: 254, gEmail: 254, password: 128, confirmPassword: 128, gPassword: 128,
+  mobile: 16, fatherMobile: 16, motherMobile: 16, gPhone: 16, fatherNid: 20, motherNid: 20, birthReg: 20 };
+const NUMERIC = new Set(["mobile", "fatherMobile", "motherMobile", "gPhone", "fatherNid", "motherNid", "birthReg"]);
+// Server field path → form key (so a server-side error shows next to the right input).
+const SERVER_KEY = { "guardianAccount.name": "gName", "guardianAccount.email": "gEmail", "guardianAccount.phone": "gPhone",
+  "guardianAccount.password": "gPassword", "guardianAccount.guardianId": "gExisting", "dob.day": "dob", "dob.month": "dob", "dob.year": "dob" };
 const DAYS = Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0"));
 const MONTHS = [
   ["01", "January"], ["02", "February"], ["03", "March"], ["04", "April"],
@@ -73,41 +83,41 @@ const initialForm = {
 // as required is exactly how the old form could look complete and still fail
 // on submit with a generic "check the form" error.
 function fieldError(key, form, photo, opts = {}) {
+  const gNew = opts.staff && form.gMode === "new";
   switch (key) {
     case "photo": return photo || opts.staff ? "" : "Upload the applicant's photo";
-    case "name": return form.name.trim().length >= 2 ? "" : "Enter the student's full name";
+    case "name": return rules.name(form.name, "student's full name");
     case "clubId": return form.clubId || opts.branchFixed ? "" : "Select a branch";
-    case "mobile": return form.mobile.trim().length >= 6 ? "" : "Enter a valid mobile number";
-    case "email": return /\S+@\S+\.\S+/.test(form.email) ? "" : "Enter a valid email address";
-    case "presentAddress": return form.presentAddress.trim().length >= 5 ? "" : "Enter the present address";
-    case "permanentAddress": return (form.sameAsPresent || form.permanentAddress.trim().length >= 5) ? "" : "Enter the permanent address";
-    case "fatherName": return form.fatherName.trim().length >= 2 ? "" : "Enter father's name";
-    case "fatherNid": return form.fatherNid.trim().length >= 2 ? "" : "Enter father's NID number";
-    case "fatherOccupation": return form.fatherOccupation.trim().length >= 2 ? "" : "Enter father's occupation";
+    case "mobile": return rules.mobile(form.mobile);
+    case "email": return rules.email(form.email);
+    case "presentAddress": return rules.address(form.presentAddress);
+    case "permanentAddress": return form.sameAsPresent ? "" : rules.address(form.permanentAddress);
+    case "fatherName": return rules.name(form.fatherName, "father's name");
+    case "fatherNid": return rules.nid(form.fatherNid);
+    case "fatherOccupation": return rules.org(form.fatherOccupation, "the occupation");
     case "fatherOccupationType": return form.fatherOccupationType ? "" : "Select an occupation type";
-    case "fatherMobile": return form.fatherMobile.trim().length >= 6 ? "" : "Enter father's mobile number";
-    case "motherName": return form.motherName.trim().length >= 2 ? "" : "Enter mother's name";
-    case "motherNid": return form.motherNid.trim().length >= 2 ? "" : "Enter mother's NID number";
-    case "motherOccupation": return form.motherOccupation.trim().length >= 2 ? "" : "Enter mother's occupation";
+    case "fatherMobile": return rules.mobile(form.fatherMobile);
+    case "motherName": return rules.name(form.motherName, "mother's name");
+    case "motherNid": return rules.nid(form.motherNid);
+    case "motherOccupation": return rules.org(form.motherOccupation, "the occupation");
     case "motherOccupationType": return form.motherOccupationType ? "" : "Select an occupation type";
-    case "motherMobile": return form.motherMobile.trim().length >= 6 ? "" : "Enter mother's mobile number";
-    case "dob": return (form.dobDay && form.dobMonth && form.dobYear) ? "" : "Select the full date of birth";
-    case "birthReg": return form.birthReg.trim().length >= 2 ? "" : "Enter the birth registration number";
-    case "bloodGroup": return form.bloodGroup.trim().length >= 1 ? "" : "Enter a blood group";
-    case "presentSchool": return form.presentSchool.trim().length >= 2 ? "" : "Enter the present school";
+    case "motherMobile": return rules.mobile(form.motherMobile);
+    case "dob": return rules.dob(form.dobDay, form.dobMonth, form.dobYear);
+    case "birthReg": return rules.birthReg(form.birthReg);
+    case "bloodGroup": return BLOOD_GROUPS.includes(form.bloodGroup) ? "" : "Select a blood group";
+    case "presentSchool": return rules.org(form.presentSchool, "the school name", 150);
     case "gender": return form.gender ? "" : "Select a gender";
     case "shift": return form.shift ? "" : "Select a shift";
-    case "password": return form.password.length >= 8 && /[A-Za-z]/.test(form.password) && /\d/.test(form.password) ? "" : "Use at least 8 characters, with a letter and a number";
+    case "password": return strongPassword(form.password) ? "" : "Use at least 8 characters, with a letter and a number";
     case "confirmPassword":
       if (!form.confirmPassword) return "Re-enter the password";
       return form.confirmPassword === form.password ? "" : "Passwords don't match";
     case "agree": return form.agree ? "" : "Please confirm before submitting";
-    case "guardianAccount":
-      if (form.gMode === "none") return "";
-      if (form.gMode === "existing") return form.gExisting ? "" : "Choose a guardian to link";
-      if (form.gName.trim().length < 2) return "Enter the guardian's name";
-      if (!/\S+@\S+\.\S+/.test(form.gEmail)) return "Enter the guardian's email (their portal login)";
-      return strongPassword(form.gPassword) ? "" : PASSWORD_HINT;
+    case "gName": return gNew ? rules.name(form.gName, "guardian's name") : "";
+    case "gEmail": return gNew ? rules.email(form.gEmail) : "";
+    case "gPhone": return gNew ? rules.optionalMobile(form.gPhone) : "";
+    case "gPassword": return gNew ? (strongPassword(form.gPassword) ? "" : PASSWORD_HINT) : "";
+    case "gExisting": return opts.staff && form.gMode === "existing" && !form.gExisting ? "Choose a guardian to link" : "";
     default: return "";
   }
 }
@@ -123,7 +133,7 @@ const PUBLIC_STEPS = [
 const STAFF_STEPS = [
   { ...PUBLIC_STEPS[0], desc: "Photo (optional), branch and contact number.", fields: ["photo", "name", "clubId", "mobile"] },
   PUBLIC_STEPS[1], PUBLIC_STEPS[2], PUBLIC_STEPS[3],
-  { name: "Guardian portal", title: "Review & guardian portal", desc: "Give the parents a portal login so they can follow this child.", icon: Icon.Lock, fields: ["guardianAccount"] },
+  { name: "Guardian portal", title: "Review & guardian portal", desc: "Give the parents a portal login so they can follow this child.", icon: Icon.Lock, fields: ["gName", "gEmail", "gPhone", "gPassword", "gExisting"] },
 ];
 
 const PROGRAMS = [
@@ -215,11 +225,30 @@ export default function AdmissionForm({ mode = "public", canLinkGuardian = false
   const [guardians, setGuardians] = useState([]);
   const [done, setDone] = useState(null); // staff: result after admission
   const [gSearch, setGSearch] = useState("");
+  const [serverErr, setServerErr] = useState({}); // field → message from the server
 
-  const u = (k, v) => setForm((p) => ({ ...p, [k]: v }));
+  const u = (k, v) => {
+    if (typeof v === "string") {
+      if (NUMERIC.has(k)) v = toAsciiDigits(v).replace(/[^\d+\- ]/g, ""); // digits only (Bangla digits converted)
+      v = v.slice(0, MAX_LEN[k] ?? 100);
+    }
+    setForm((p) => ({ ...p, [k]: v }));
+    setServerErr((e) => (e[k] ? { ...e, [k]: "" } : e));
+  };
   const touch = (k) => setTouched((t) => (t[k] ? t : { ...t, [k]: true }));
   const touchMany = (keys) => setTouched((t) => ({ ...t, ...Object.fromEntries(keys.map((k) => [k, true])) }));
-  const err = (k) => fieldError(k, form, photo, { staff, branchFixed });
+  const err = (k) => fieldError(k, form, photo, { staff, branchFixed }) || serverErr[k] || "";
+  // Show the server's per-field errors inline and jump to the first step that has one.
+  const applyServerErrors = (fields) => {
+    if (!fields) return false;
+    const mapped = {};
+    for (const [path, msg] of Object.entries(fields)) { const k = SERVER_KEY[path] || path.split(".")[0]; if (!mapped[k]) mapped[k] = msg; }
+    setServerErr(mapped);
+    touchMany(Object.keys(mapped));
+    const first = STEPS.findIndex((st) => st.fields.some((f) => mapped[f]));
+    if (first >= 0) setStep(first);
+    return true;
+  };
   const show = (k) => touched[k] && err(k);
 
   useEffect(() => {
@@ -241,7 +270,8 @@ export default function AdmissionForm({ mode = "public", canLinkGuardian = false
   const processPhotoFile = async (file) => {
     if (!file) return;
     setPhotoError("");
-    if (!file.type.startsWith("image/")) { setPhotoError("Please upload an image file"); return; }
+    if (!PHOTO_TYPES.includes(file.type)) { setPhotoError("Please upload a JPG, PNG or WebP photo"); return; }
+    if (file.size > MAX_UPLOAD_BYTES) { setPhotoError("That file is too large (max 15 MB)"); return; }
     setCompressing(true);
     try {
       const result = await compressImage(file, MAX_PHOTO_BYTES);
@@ -308,8 +338,8 @@ export default function AdmissionForm({ mode = "public", canLinkGuardian = false
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
-      if (!res.ok) { setError(data.error || "Something went wrong"); setSubmitting(false); return; }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { applyServerErrors(data.fields); setError(data.error || "Something went wrong"); setSubmitting(false); return; }
       router.push("/dashboard");
     } catch {
       setError("Something went wrong. Please try again.");
@@ -337,7 +367,7 @@ export default function AdmissionForm({ mode = "public", canLinkGuardian = false
     try {
       const res = await fetch("/api/admissions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) { setError(data.error || "Admission failed"); setSubmitting(false); return; }
+      if (!res.ok) { applyServerErrors(data.fields); setError(data.error || "Admission failed"); setSubmitting(false); return; }
       setDone({ ...data, password: form.gMode === "new" ? form.gPassword : null, name: form.name, program: form.program, club: clubs.find((c) => c.id === form.clubId)?.name || "" });
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
@@ -379,7 +409,7 @@ export default function AdmissionForm({ mode = "public", canLinkGuardian = false
                     >
                       <PhotoThumb photo={photo} size="w-20 h-20" />
                       <div className="flex-1 min-w-0">
-                        <input ref={fileInputRef} type="file" accept="image/*" onChange={handlePhoto} className="hidden" />
+                        <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhoto} className="hidden" />
                         <p className="text-[15px] font-semibold text-ink-900">
                           {photo ? "Change photo" : "Upload a photo"}<span className="hidden sm:inline text-ink-400 font-normal"> or drag it here</span>
                           {!photo && !staff && <span className="text-gold-500 ml-0.5">*</span>}
@@ -691,7 +721,7 @@ function StaffPortalStep({ form, u, err, show, touch, canLinkGuardian, guardians
         <div className="space-y-5">
           <Field label="Guardian portal account">
             <Choice cols={3} options={[{ value: "new", label: "Create new", sub: "New parent login" }, { value: "existing", label: "Link existing", sub: "Sibling already here" }, { value: "none", label: "Skip", sub: "Link later" }]}
-              value={form.gMode} onChange={(v) => { u("gMode", v); touch("guardianAccount"); }} />
+              value={form.gMode} onChange={(v) => { u("gMode", v); }} />
           </Field>
           {form.gMode !== "none" && (
             <Field label="Relation to the child">
@@ -700,11 +730,11 @@ function StaffPortalStep({ form, u, err, show, touch, canLinkGuardian, guardians
           )}
           {form.gMode === "new" && (
             <div className="grid sm:grid-cols-2 gap-5">
-              <Field label="Guardian's name" required><input className={inputCls(false)} value={form.gName} placeholder={form.gRelation === "Mother" ? form.motherName : form.fatherName} onChange={(e) => u("gName", e.target.value)} onBlur={() => touch("guardianAccount")} /></Field>
-              <Field label="Phone"><input className={inputCls(false)} inputMode="tel" value={form.gPhone} placeholder={form.gRelation === "Mother" ? form.motherMobile : form.fatherMobile} onChange={(e) => u("gPhone", e.target.value)} /></Field>
-              <Field label="Email (portal login)" required><input type="email" autoComplete="off" className={inputCls(false)} value={form.gEmail} onChange={(e) => u("gEmail", e.target.value)} onBlur={() => touch("guardianAccount")} /></Field>
-              <Field label="Temporary password" required hint={PASSWORD_HINT}>
-                <div className="flex gap-2"><input className={inputCls(false) + " font-mono"} value={form.gPassword} onChange={(e) => u("gPassword", e.target.value)} spellCheck={false} autoComplete="off" />
+              <Field label="Guardian's name" required error={err("gName")} showError={show("gName")}><input className={inputCls(show("gName"))} value={form.gName} placeholder={form.gRelation === "Mother" ? form.motherName : form.fatherName} onChange={(e) => u("gName", e.target.value)} onBlur={() => touch("gName")} /></Field>
+              <Field label="Phone" error={err("gPhone")} showError={show("gPhone")}><input className={inputCls(show("gPhone"))} inputMode="tel" value={form.gPhone} placeholder={form.gRelation === "Mother" ? form.motherMobile : form.fatherMobile} onChange={(e) => u("gPhone", e.target.value)} onBlur={() => touch("gPhone")} /></Field>
+              <Field label="Email (portal login)" required error={err("gEmail")} showError={show("gEmail")}><input type="email" autoComplete="off" className={inputCls(show("gEmail"))} value={form.gEmail} onChange={(e) => u("gEmail", e.target.value)} onBlur={() => touch("gEmail")} /></Field>
+              <Field label="Temporary password" required hint={PASSWORD_HINT} error={err("gPassword")} showError={show("gPassword")}>
+                <div className="flex gap-2"><input className={inputCls(show("gPassword")) + " font-mono"} value={form.gPassword} onChange={(e) => u("gPassword", e.target.value)} onBlur={() => touch("gPassword")} spellCheck={false} autoComplete="off" />
                   <button type="button" onClick={() => u("gPassword", generatePassword())} className="h-12 px-4 rounded-xl ring-1 ring-ink-900/10 hover:bg-ink-50" aria-label="Generate">↻</button></div>
               </Field>
             </div>
@@ -721,7 +751,7 @@ function StaffPortalStep({ form, u, err, show, touch, canLinkGuardian, guardians
                 {list.length === 0 && <li className="p-4 text-sm text-ink-400 text-center">No guardians found</li>}
                 {list.map((g) => (
                   <li key={g.userId}>
-                    <button type="button" onClick={() => { u("gExisting", g.userId); touch("guardianAccount"); }} className={`w-full text-left px-4 py-3 flex items-center gap-3 ${form.gExisting === g.userId ? "bg-brand-50" : "hover:bg-ink-50"}`}>
+                    <button type="button" onClick={() => { u("gExisting", g.userId); touch("gExisting"); }} className={`w-full text-left px-4 py-3 flex items-center gap-3 ${form.gExisting === g.userId ? "bg-brand-50" : "hover:bg-ink-50"}`}>
                       <span className={`w-5 h-5 rounded-full ring-2 flex-shrink-0 ${form.gExisting === g.userId ? "ring-brand-600 bg-brand-600" : "ring-ink-300"}`} />
                       <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-ink-900 truncate">{g.name}</span><span className="block text-xs text-ink-500 truncate">{g.email} · {g.children.length} child{g.children.length === 1 ? "" : "ren"}</span></span>
                     </button>
@@ -730,7 +760,7 @@ function StaffPortalStep({ form, u, err, show, touch, canLinkGuardian, guardians
               </ul>
             </div>
           )}
-          {show("guardianAccount") && err("guardianAccount") && <p className="text-[12px] text-red-600 flex items-center gap-1"><Icon.AlertTriangle width={12} height={12} /> {err("guardianAccount")}</p>}
+          {show("gExisting") && <p className="text-[12px] text-red-600 flex items-center gap-1"><Icon.AlertTriangle width={12} height={12} /> {err("gExisting")}</p>}
         </div>
       )}
     </>

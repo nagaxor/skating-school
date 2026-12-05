@@ -14,7 +14,7 @@ Stack: Next.js 15 App Router (**JavaScript, no TS**), React 19, Tailwind 3 (`dar
 Admin `admin@local.test`; sample `coach1-3@local.test`/`Coach-pass-1`, `guardian1-3@local.test`/`Guardian-pass-1`.
 Migrations: `prisma migrate dev` fails here → `prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma
 --shadow-database-url postgresql://skating:skating_local@127.0.0.1:5433/skating_shadow --script` into a new folder, then `prisma migrate deploy`.
-Verify: `npm run lint` (0 errors, 1 known warning) · `ADMIN_EMAIL=… ADMIN_PASSWORD=… npm run test:security` (68 checks; local login limit is 20/15 min per IP).
+Verify: `npm run lint` (0 errors, 1 known warning) · `ADMIN_EMAIL=… ADMIN_PASSWORD=… npm run test:security` (96 checks; local login limit is 20/15 min per IP).
 Ask the owner before adding npm packages.
 
 ## Security & RBAC (must follow)
@@ -24,6 +24,7 @@ Ask the owner before adding npm packages.
 - Route pattern: `assertSameOrigin` on mutations → `getAuthContext` + `requirePermission` → Zod `safeParse` from lib/validation.js → scope → `json()` → `audit()` for money/people/roles/settings.
 - Roles: admin (all), instructor (own branch), student (self), guardian (read-only, linked children). Sessions revoked via `sessionVersion`.
 - QR cards encode `<NEXT_PUBLIC_APP_URL>/scan/<secret token>` (never the id); attendance date is always server "today" in Asia/Dhaka.
+- People/admission input: use the rules in `lib/input-rules.js` (shared by the client and Zod) and `readJsonBody` for big bodies.
 - CSP lives in next.config.js; a new external script/CDN needs a CSP update.
 
 ## UI

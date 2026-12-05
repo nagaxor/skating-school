@@ -3,7 +3,7 @@ import { assertSameOrigin } from "@/lib/access";
 import { json, signToken, setAuthCookie } from "@/lib/auth";
 import { admissionSchema } from "@/lib/validation";
 import { rateLimit } from "@/lib/rate-limit";
-import { audit, clientIp } from "@/lib/security";
+import { audit, clientIp, readJsonBody, fieldErrors } from "@/lib/security";
 import { createAdmission, parseDob } from "@/lib/admission";
 
 // Public self-service admission (no login). The form's email + password become
@@ -18,8 +18,10 @@ export async function POST(request) {
   const limit = rateLimit(`admission:${clientIp(request)}`, 5, 60 * 60 * 1000);
   if (!limit.ok) return json({ error: "Too many admission attempts. Try again later." }, 429, { "Retry-After": String(limit.retryAfter) });
 
-  const parsed = admissionSchema.safeParse(await request.json().catch(() => ({})));
-  if (!parsed.success) return json({ error: "Please check the form for errors", details: parsed.error.flatten().fieldErrors }, 400);
+  const body = await readJsonBody(request);
+  if (body.error) return json({ error: body.error }, body.status);
+  const parsed = admissionSchema.safeParse(body.data);
+  if (!parsed.success) return json({ error: "Please check the form for errors", fields: fieldErrors(parsed.error) }, 400);
   const data = parsed.data;
 
   let clubId = null;
@@ -31,6 +33,9 @@ export async function POST(request) {
   const { dob, error } = parseDob(data.dob);
   if (error) return json({ error }, 400);
 
+  if (await db.student.findFirst({ where: { birthReg: data.birthReg }, select: { id: true } })) {
+    return json({ error: "This child may already be registered. Please contact the school office." }, 409);
+  }
   if (await db.user.findUnique({ where: { email: data.email }, select: { id: true } })) {
     return json({ error: "An account with this email already exists. Sign in to the portal, or ask the school office to add this child to your account." }, 409);
   }

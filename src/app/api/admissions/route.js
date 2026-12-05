@@ -3,7 +3,8 @@ import { json } from "@/lib/auth";
 import { getAuthContext, assertSameOrigin, requirePermission } from "@/lib/access";
 import { staffAdmissionSchema } from "@/lib/validation";
 import { can } from "@/lib/rbac";
-import { audit } from "@/lib/security";
+import { audit, readJsonBody, fieldErrors } from "@/lib/security";
+import { rateLimit } from "@/lib/rate-limit";
 import { createAdmission, parseDob } from "@/lib/admission";
 import { qrPayload } from "@/lib/qr";
 
@@ -16,8 +17,13 @@ export async function POST(request) {
   const ctx = await getAuthContext();
   { const denied = requirePermission(ctx, "admissions.create"); if (denied) return denied; }
 
-  const parsed = staffAdmissionSchema.safeParse(await request.json().catch(() => ({})));
-  if (!parsed.success) return json({ error: "Please check the form for errors", details: parsed.error.flatten().fieldErrors }, 400);
+  const limit = rateLimit(`admissions:${ctx.user.id}`, 60, 60 * 60 * 1000);
+  if (!limit.ok) return json({ error: "Too many admissions in a short time. Try again later." }, 429, { "Retry-After": String(limit.retryAfter) });
+
+  const body = await readJsonBody(request);
+  if (body.error) return json({ error: body.error }, body.status);
+  const parsed = staffAdmissionSchema.safeParse(body.data);
+  if (!parsed.success) return json({ error: "Please check the form for errors", fields: fieldErrors(parsed.error) }, 400);
   const data = parsed.data;
   const g = data.guardianAccount;
   if (g.mode !== "none" && !can(ctx.user.role, "guardians.manage")) return json({ error: "Only an administrator can create or link guardian accounts" }, 403);
@@ -27,12 +33,19 @@ export async function POST(request) {
   if (!can(ctx.user.role, "students.move_branch")) {
     clubId = ctx.user.instructor?.clubId || null;
     if (!clubId) return json({ error: "You are not assigned to a branch" }, 400);
-  } else if (clubId && !(await db.club.findUnique({ where: { id: clubId }, select: { id: true } }))) {
-    return json({ error: "Branch not found" }, 400);
+  } else if (clubId && !(await db.club.findFirst({ where: { id: clubId, status: "active" }, select: { id: true } }))) {
+    return json({ error: "Please select an active branch" }, 400);
   }
   const { dob, error } = parseDob(data.dob);
   if (error) return json({ error }, 400);
 
+  // The same child can't be admitted twice (birth registration numbers are unique per person).
+  const dup = await db.student.findFirst({ where: { birthReg: data.birthReg }, select: { id: true, clubId: true } });
+  if (dup) return json({ error: "A student with this birth registration number is already admitted" }, 409);
+
+  if (g.mode === "existing" && !(await db.user.findFirst({ where: { id: g.guardianId, role: "guardian", active: true }, select: { id: true } }))) {
+    return json({ error: "That guardian account was not found or is inactive" }, 400);
+  }
   if (g.mode === "new" && (await db.user.findUnique({ where: { email: g.email }, select: { id: true } }))) {
     return json({ error: "That guardian email is already registered. Choose “Link existing guardian” instead." }, 409);
   }

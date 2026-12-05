@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { getSession, forbiddenResponse, unauthorizedResponse } from "@/lib/auth";
+import { can } from "@/lib/rbac";
 
 export async function getAuthContext() {
   const session = await getSession();
@@ -9,7 +10,9 @@ export async function getAuthContext() {
     user = await db.user.findUnique({
       where: { id: String(session.id) },
       select: {
-        id: true, name: true, email: true, role: true, active: true,
+        id: true, name: true, email: true, role: true, active: true, sessionVersion: true,
+        // Extra fields needed by dashboard layout (avoids a second db.user.findUnique there)
+        avatar: true, phone: true, lastLoginAt: true,
         instructor: { select: { id: true, clubId: true } },
         student: { select: { id: true, clubId: true } },
       },
@@ -26,14 +29,51 @@ export async function getAuthContext() {
     return null;
   }
   if (!user?.active || user.role !== session.role) return null;
+  // Revoked session (password changed, account deactivated, or "sign out
+  // everywhere"): the token's version no longer matches the user's.
+  if ((session.sv ?? 0) !== user.sessionVersion) return null;
   return { session, user };
 }
 
-export async function requireContext(roles = []) {
-  const ctx = await getAuthContext();
-  if (!ctx) return { ctx: null, response: unauthorizedResponse() };
-  if (roles.length && !roles.includes(ctx.user.role)) return { ctx: null, response: forbiddenResponse() };
-  return { ctx, response: null };
+// ── Authorization ────────────────────────────────────────────────────────
+// Layer 1 = PERMISSION: requirePermission(ctx, "x.y") against lib/rbac.js.
+// Layer 2 = SCOPE: studentScope / visibleClubIds below (which records).
+// Never check roles ad hoc in routes (no `role === "admin"` gates). Unknown
+// roles and unknown permissions are denied by default.
+//   const ctx = await getAuthContext();
+//   { const denied = requirePermission(ctx, "payments.create"); if (denied) return denied; }
+export function requirePermission(ctx, permission) {
+  if (!ctx) return unauthorizedResponse();
+  if (!can(ctx.user.role, permission)) return forbiddenResponse();
+  return null;
+}
+
+const NONE = { id: "__none__" };
+
+// Prisma `where` for Student rows this user may see. Use it everywhere a
+// student, payment, attendance or receipt is read:
+//   db.student.findFirst({ where: { id, ...scope } })
+//   db.payment.findMany({ where: { student: scope } })
+export function studentScope(ctx) {
+  switch (ctx?.user?.role) {
+    case "admin": return {};
+    case "instructor": return ctx.user.instructor?.clubId ? { clubId: ctx.user.instructor.clubId } : NONE;
+    case "student": return { userId: ctx.user.id };
+    case "guardian": return { guardianLinks: { some: { guardianId: ctx.user.id } } };
+    default: return NONE;
+  }
+}
+
+// Club ids whose schedules/notices this user may see; null = all (admin).
+export async function visibleClubIds(ctx) {
+  if (ctx?.user?.role === "admin") return null;
+  if (ctx?.user?.role === "instructor") return ctx.user.instructor?.clubId ? [ctx.user.instructor.clubId] : [];
+  if (ctx?.user?.role === "student") return ctx.user.student?.clubId ? [ctx.user.student.clubId] : [];
+  if (ctx?.user?.role === "guardian") {
+    const kids = await db.student.findMany({ where: studentScope(ctx), select: { clubId: true } });
+    return [...new Set(kids.map((k) => k.clubId).filter(Boolean))];
+  }
+  return [];
 }
 
 export function assertSameOrigin(request) {

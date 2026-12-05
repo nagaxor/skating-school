@@ -1,38 +1,82 @@
 import { NextResponse } from "next/server";
 
-const COOKIE_NAME = "oss-token";
+// Must match lib/auth.js COOKIE_NAME exactly.
+const COOKIE = process.env.NODE_ENV === "production" ? "__Host-oss-token" : "oss-token";
+const IS_DEV = process.env.NODE_ENV !== "production";
+
+// Public API endpoints that don't require a session cookie.
+const PUBLIC_API = new Set([
+  "POST /api/auth",
+  "DELETE /api/auth",
+  "GET /api/health",
+  "POST /api/admission",
+  "GET /api/clubs",
+]);
+
+function buildCsp(nonce) {
+  return [
+    "default-src 'self'",
+    // nonce-based: each inline script must carry this nonce. unsafe-inline is
+    // dropped; strict-dynamic trusts any script already trusted by a nonce,
+    // so Next.js dynamic imports work without an explicit allowlist.
+    `script-src 'nonce-${nonce}' 'strict-dynamic'${IS_DEV ? " 'unsafe-eval'" : ""}`,
+    // Tailwind uses no inline styles at runtime (class-based), but Next.js
+    // and some UI libraries inject <style> blocks, so unsafe-inline is kept
+    // for style-src only. Style sheets can't steal httpOnly cookies.
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    `connect-src 'self'${IS_DEV ? " ws: wss:" : ""}`,
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'",
+    "manifest-src 'self'",
+    "worker-src 'self'",
+    ...(!IS_DEV ? ["upgrade-insecure-requests"] : []),
+  ].join("; ");
+}
 
 export function middleware(request) {
   const { pathname } = request.nextUrl;
 
-  // Public endpoints/pages.
-  if (pathname === "/api/auth" && ["POST", "DELETE"].includes(request.method)) {
-    return NextResponse.next();
-  }
-  if (pathname === "/api/health" && request.method === "GET") {
-    return NextResponse.next();
-  }
-  if (pathname === "/api/admission" && request.method === "POST") {
-    return NextResponse.next();
-  }
-  if (pathname === "/api/clubs" && request.method === "GET") {
-    return NextResponse.next();
-  }
+  // Generate a fresh cryptographically random nonce for every request.
+  // btoa(randomUUID) gives a URL-safe base64 string; UUIDs are ASCII-only.
+  const nonce = btoa(crypto.randomUUID());
+  const csp   = buildCsp(nonce);
 
-  // Middleware only checks whether a session cookie exists. Full JWT verification
-  // and user/role validation happens in the server-side auth layer and each API.
-  // This prevents middleware/runtime differences from creating login redirect loops.
-  const token = request.cookies.get(COOKIE_NAME)?.value;
-  if (!token) {
-    if (pathname.startsWith("/api/")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Thread the nonce into the server component tree so layout.js can apply
+  // it to the inline theme-detection <script>.
+  const reqHeaders = new Headers(request.headers);
+  reqHeaders.set("x-nonce", nonce);
+
+  // ── Auth gate ────────────────────────────────────────────────────────────
+  const isApi  = pathname.startsWith("/api/");
+  const isDash = pathname.startsWith("/dashboard");
+
+  if (isDash || isApi) {
+    const key = `${request.method} ${pathname}`;
+    if (!PUBLIC_API.has(key)) {
+      const token = request.cookies.get(COOKIE)?.value;
+      if (!token) {
+        if (isApi) {
+          const res = NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+          res.headers.set("content-security-policy", csp);
+          return res;
+        }
+        const login = new URL("/login", request.url);
+        login.searchParams.set("next", pathname);
+        return NextResponse.redirect(login);
+      }
     }
-    return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  return NextResponse.next();
+  const response = NextResponse.next({ request: { headers: reqHeaders } });
+  response.headers.set("content-security-policy", csp);
+  return response;
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/api/:path*"],
+  // Run on every route except Next.js internals and static assets.
+  matcher: ["/((?!_next/static|_next/image|favicon\\.ico).*)"],
 };

@@ -1,12 +1,17 @@
 {
+  "id": "/dashboard",
   "name": "Online Skating School",
   "short_name": "SkatingSchool",
   "description": "Bangladesh's leading roller skating academy",
+  "lang": "en",
   "start_url": "/dashboard",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#0F172A",
-  "theme_color": "#0891B2",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#030407",
+  "theme_color": "#030407",
   "orientation": "portrait-primary",
+  "categories": ["education", "sports"],
   "icons": [
     {
       "src": "/icon-192.png",
@@ -20,5 +25,10 @@
       "type": "image/png",
       "purpose": "any maskable"
     }
+  ],
+  "shortcuts": [
+    { "name": "Fees", "url": "/dashboard/fees", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Schedule", "url": "/dashboard/schedule", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Notices", "url": "/dashboard/notices", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
   ]
 }

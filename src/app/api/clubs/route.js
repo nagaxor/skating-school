@@ -1,7 +1,9 @@
 import { db } from "@/lib/db";
-import { getAuthContext, assertSameOrigin } from "@/lib/access";
+import { getAuthContext, assertSameOrigin, requirePermission } from "@/lib/access";
 import { json } from "@/lib/auth";
 import { clubCreateSchema, clubUpdateSchema, idSchema } from "@/lib/validation";
+import { audit } from "@/lib/security";
+import { can } from "@/lib/rbac";
 
 export async function GET(request) {
   const ctx = await getAuthContext();
@@ -14,11 +16,12 @@ export async function GET(request) {
       orderBy: { name: "asc" },
       select: { id: true, name: true, location: true },
     });
-    return json(clubs);
+    // Club list rarely changes — safe to cache publicly for 10 min.
+    return json(clubs, 200, { "Cache-Control": "public, max-age=600, stale-while-revalidate=3600" });
   }
 
   const showAll = new URL(request.url).searchParams.get("all") === "1";
-  const includeInactive = showAll && ctx.user.role === "admin";
+  const includeInactive = showAll && can(ctx.user.role, "branches.manage");
 
   const clubs = await db.club.findMany({
     where: includeInactive ? {} : { status: "active" },
@@ -33,20 +36,23 @@ export async function GET(request) {
     clubs.map((c) => ({
       id: c.id, name: c.name, location: c.location, status: c.status,
       studentCount: c._count.students, instructorCount: c._count.instructors,
-    }))
+    })),
+    200,
+    { "Cache-Control": "private, max-age=300, stale-while-revalidate=3600" }
   );
 }
 
 export async function POST(request) {
   if (!assertSameOrigin(request)) return json({ error: "Invalid origin" }, 403);
   const ctx = await getAuthContext();
-  if (!ctx || ctx.user.role !== "admin") return json({ error: "Forbidden" }, 403);
+  { const denied = requirePermission(ctx, "branches.manage"); if (denied) return denied; }
 
   const parsed = clubCreateSchema.safeParse(await request.json());
   if (!parsed.success) return json({ error: "Invalid branch data", details: parsed.error.flatten().fieldErrors }, 400);
 
   try {
     const club = await db.club.create({ data: parsed.data });
+    await audit({ actorId: ctx.user.id, action: "branch.create", target: club.id, meta: { name: club.name }, request });
     return json({ id: club.id }, 201);
   } catch (err) {
     if (err.code === "P2002") return json({ error: "A branch with this name already exists" }, 409);
@@ -58,7 +64,7 @@ export async function POST(request) {
 export async function PATCH(request) {
   if (!assertSameOrigin(request)) return json({ error: "Invalid origin" }, 403);
   const ctx = await getAuthContext();
-  if (!ctx || ctx.user.role !== "admin") return json({ error: "Forbidden" }, 403);
+  { const denied = requirePermission(ctx, "branches.manage"); if (denied) return denied; }
 
   const parsed = clubUpdateSchema.safeParse(await request.json());
   if (!parsed.success) return json({ error: "Invalid branch data", details: parsed.error.flatten().fieldErrors }, 400);
@@ -69,7 +75,15 @@ export async function PATCH(request) {
   if (!existing) return json({ error: "Branch not found" }, 404);
 
   try {
-    await db.club.update({ where: { id }, data });
+    // Notices target a branch by NAME, so a rename must carry them along or
+    // that branch's students would silently stop seeing its notices.
+    await db.$transaction([
+      db.club.update({ where: { id }, data }),
+      ...(data.name && data.name !== existing.name
+        ? [db.notice.updateMany({ where: { audience: existing.name }, data: { audience: data.name } })]
+        : []),
+    ]);
+    await audit({ actorId: ctx.user.id, action: "branch.update", target: id, meta: { name: existing.name, changes: data }, request });
     return json({ success: true });
   } catch (err) {
     if (err.code === "P2002") return json({ error: "A branch with this name already exists" }, 409);
@@ -81,7 +95,7 @@ export async function PATCH(request) {
 export async function DELETE(request) {
   if (!assertSameOrigin(request)) return json({ error: "Invalid origin" }, 403);
   const ctx = await getAuthContext();
-  if (!ctx || ctx.user.role !== "admin") return json({ error: "Forbidden" }, 403);
+  { const denied = requirePermission(ctx, "branches.manage"); if (denied) return denied; }
 
   const id = new URL(request.url).searchParams.get("id");
   if (!idSchema.safeParse(id).success) return json({ error: "Invalid id" }, 400);
@@ -100,6 +114,7 @@ export async function DELETE(request) {
     }
 
     await db.club.delete({ where: { id } });
+    await audit({ actorId: ctx.user.id, action: "branch.delete", target: id, request });
     return json({ success: true });
   } catch (err) {
     if (err.code === "P2003" || /foreign key|violates.*constraint/i.test(err?.message || "")) {

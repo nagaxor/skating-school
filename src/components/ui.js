@@ -138,7 +138,7 @@ export function Toast({ message, tone = "emerald", onClose }) {
   if (!message) return null;
   const isError = tone === "red";
   return (
-    <div role="status" aria-live="polite" className="fixed bottom-24 md:bottom-6 right-4 left-4 sm:left-auto sm:right-6 z-[100] animate-slideUp">
+    <div role="status" aria-live="polite" className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] lg:bottom-6 right-4 left-4 sm:left-auto sm:right-6 z-[100] animate-slideUp">
       <div className="flex items-center gap-3 bg-ink-950 text-white text-sm font-medium pl-3 pr-2 py-2.5 rounded-xl shadow-popover ring-1 ring-white/10 sm:min-w-[300px]">
         <span className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 ${isError ? "bg-red-500/20 text-red-300" : "bg-emerald-500/20 text-emerald-300"}`}>
           {isError ? <Icon.AlertTriangle width={14} height={14} /> : <Icon.Check width={14} height={14} />}
@@ -166,7 +166,7 @@ export function ModalShell({ title, subtitle, onClose, children, footer, maxWidt
         role="dialog"
         aria-modal="true"
         aria-label={typeof title === "string" ? title : undefined}
-        className={`bg-white dark:bg-ink-900 rounded-t-3xl sm:rounded-2xl w-full ${maxWidth} max-h-[92vh] overflow-y-auto shadow-popover ring-1 ring-ink-900/5 dark:ring-white/10 animate-scaleIn`}
+        className={`bg-white dark:bg-ink-900 rounded-t-3xl sm:rounded-2xl w-full ${maxWidth} max-h-[92dvh] overflow-y-auto overscroll-contain shadow-popover ring-1 ring-ink-900/5 dark:ring-white/10 animate-scaleIn`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-6 pt-5 pb-4 flex items-start justify-between gap-4 sticky top-0 bg-white/95 dark:bg-ink-900/95 backdrop-blur z-10">
@@ -174,7 +174,7 @@ export function ModalShell({ title, subtitle, onClose, children, footer, maxWidt
             <h3 className="font-display font-semibold text-[17px] text-ink-950 dark:text-white">{title}</h3>
             {subtitle && <p className="text-xs text-ink-500 dark:text-ink-400 mt-0.5">{subtitle}</p>}
           </div>
-          <button onClick={onClose} aria-label="Close" className="text-ink-400 hover:text-ink-700 dark:hover:text-white hover:bg-ink-100 dark:hover:bg-white/5 w-8 h-8 rounded-lg flex items-center justify-center transition-colors -mr-2">
+          <button onClick={onClose} aria-label="Close" className="text-ink-400 hover:text-ink-700 dark:hover:text-white hover:bg-ink-100 dark:hover:bg-white/5 w-10 h-10 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center transition-colors -mr-2">
             <Icon.X width={18} height={18} />
           </button>
         </div>

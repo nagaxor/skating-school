@@ -9,6 +9,7 @@ import { Avatar, Badge, EmptyState, PageLoading, cx } from "@/components/ui";
 import AttendanceGrid from "@/components/AttendanceGrid";
 import QrCardModal from "@/components/QrCardModal";
 import { useMyChildren, TODAY, taka } from "@/components/GuardianHome";
+import { timeDhaka } from "@/lib/time";
 import { can } from "@/lib/rbac";
 
 // Guardian view of ONE linked child. Data comes only from /api/my-children,
@@ -58,7 +59,7 @@ export default function ChildPage() {
             <div className="text-[13.5px] text-ink-400 mt-1">{k.program}{k.age != null ? ` · Age ${k.age}` : ""} · {k.club?.name || "No branch"}{k.club?.location ? `, ${k.club.location}` : ""}</div>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[12.5px] font-semibold bg-white/[0.07] ring-1 ring-white/10">
-                <span className={`w-2 h-2 rounded-full ${t.dot}`} /> {t.label}
+                <span className={`w-2 h-2 rounded-full ${t.dot}`} /> {t.label}{k.today === "present" && k.todayAt ? ` · ${timeDhaka(k.todayAt)}` : ""}
               </span>
               <button onClick={() => setQrOpen(true)} className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-semibold bg-lime-400 text-ink-950 hover:bg-lime-300 transition">
                 <Icon.Command width={13} height={13} /> Attendance QR card

@@ -36,6 +36,36 @@ input, select, textarea, button {
   font-family: inherit;
 }
 
+/* ── Phone / in-app web view behaviour (iOS Safari, Android WebView) ── */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  overscroll-behavior-y: none;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+a, button, [role="button"], label, select, summary {
+  touch-action: manipulation;
+}
+/* 100vh on mobile includes the hidden browser toolbar; dvh tracks the visible area. */
+.min-h-screen { min-height: 100vh; min-height: 100dvh; }
+.h-screen { height: 100vh; height: 100dvh; }
+
+@media (max-width: 767px) {
+  /* iOS zooms the page when a focused field is under 16px. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea {
+    font-size: 16px !important;
+  }
+}
+
+@media (display-mode: standalone) {
+  /* Installed PWA: no browser text selection on chrome-like UI. */
+  nav, header, button { -webkit-user-select: none; user-select: none; }
+}
+
 /* Visible keyboard focus everywhere, invisible for mouse users */
 :focus-visible {
   outline: 2px solid #1558C9;

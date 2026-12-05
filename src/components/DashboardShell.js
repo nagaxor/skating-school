@@ -11,7 +11,7 @@ import { Avatar } from "@/components/ui";
 import CommandPalette from "@/components/CommandPalette";
 import { can, canAccessPath, ROLE_LABELS } from "@/lib/rbac";
 
-const MENU = [
+export const MENU = [
   { href: "/dashboard", label: "Overview", icon: Icon.Home, perm: "self.profile", hideIf: "portal.children", exact: true },
   { href: "/dashboard", label: "My Children", icon: Icon.Users, perm: "portal.children", exact: true },
   { section: "People" },
@@ -44,7 +44,7 @@ const TABS = [
 ];
 
 // Menu visibility comes from the RBAC matrix (lib/rbac.js), never from role lists.
-const visible = (item, role) => !!item.perm && can(role, item.perm) && !(item.hideIf && can(role, item.hideIf));
+export const visible = (item, role) => !!item.perm && can(role, item.perm) && !(item.hideIf && can(role, item.hideIf));
 
 function isActive(pathname, item) {
   if (item.exact) return pathname === item.href;
@@ -135,7 +135,7 @@ export default function DashboardShell({ user, children }) {
   return (
     <div className="flex min-h-screen bg-ink-50 dark:bg-ink-950">
       {/* Desktop sidebar */}
-      <aside className="hidden md:flex md:flex-col fixed top-0 left-0 bottom-0 w-[264px] bg-ink-950 z-40 border-r border-white/[0.06]">
+      <aside className="hidden lg:flex lg:flex-col fixed top-0 left-0 bottom-0 w-[264px] bg-ink-950 z-40 border-r border-white/[0.06]">
         <div className="absolute inset-0 grain opacity-60 pointer-events-none" />
         <div className="relative px-5 h-16 flex items-center">
           <Link href="/dashboard" aria-label="Dashboard home"><Logo size={34} compact /></Link>
@@ -167,26 +167,26 @@ export default function DashboardShell({ user, children }) {
         </div>
       </aside>
 
-      <div className="flex-1 md:ml-[264px] flex flex-col min-w-0 pb-20 md:pb-0">
-        <header className="h-14 md:h-16 bg-white/80 dark:bg-ink-950/80 backdrop-blur-xl border-b border-ink-900/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 sticky top-0 z-30">
+      <div className="flex-1 lg:ml-[264px] flex flex-col min-w-0 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">
+        <header style={{ paddingTop: "env(safe-area-inset-top)" }} className="box-content h-14 lg:h-16 bg-white/80 dark:bg-ink-950/80 backdrop-blur-xl border-b border-ink-900/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
-            <Link href="/dashboard" className="md:hidden" aria-label="Dashboard home"><LogoMark size={30} /></Link>
+            <Link href="/dashboard" className="lg:hidden" aria-label="Dashboard home"><LogoMark size={30} /></Link>
             <div className="min-w-0">
-              <div className="hidden md:block text-[11px] text-ink-400 font-medium">{roleLabel(user.role)}{user.club && user.club !== "All Clubs" ? ` · ${user.club}` : ""}</div>
+              <div className="hidden lg:block text-[11px] text-ink-400 font-medium">{roleLabel(user.role)}{user.club && user.club !== "All Clubs" ? ` · ${user.club}` : ""}</div>
               <h1 className="text-[15px] font-semibold text-ink-950 dark:text-white truncate">{activeItem?.label || "Overview"}</h1>
             </div>
           </div>
           <div className="flex items-center gap-1">
-            <button onClick={() => setPaletteOpen(true)} className="md:hidden w-9 h-9 rounded-xl flex items-center justify-center text-ink-500 hover:bg-ink-100 dark:hover:bg-white/5" aria-label="Search">
-              <Icon.Search width={18} height={18} />
+            <button onClick={() => setPaletteOpen(true)} className="lg:hidden w-11 h-11 rounded-xl flex items-center justify-center text-ink-500 active:bg-ink-100 dark:active:bg-white/5" aria-label="Search">
+              <Icon.Search width={19} height={19} />
             </button>
-            <button onClick={toggleTheme} className="md:hidden w-9 h-9 rounded-xl flex items-center justify-center text-ink-500 hover:bg-ink-100 dark:hover:bg-white/5" aria-label="Toggle theme">
+            <button onClick={toggleTheme} className="lg:hidden w-11 h-11 rounded-xl flex items-center justify-center text-ink-500 hover:bg-ink-100 dark:hover:bg-white/5" aria-label="Toggle theme">
               {theme === "dark" ? <Icon.Sun width={17} height={17} /> : <Icon.Moon width={17} height={17} />}
             </button>
-            <Link href="/dashboard/notices" className="hidden md:flex w-9 h-9 rounded-xl items-center justify-center text-ink-500 hover:text-ink-900 dark:hover:text-white hover:bg-ink-100 dark:hover:bg-white/5 transition-colors" aria-label="Notices">
+            <Link href="/dashboard/notices" className="hidden lg:flex w-9 h-9 rounded-xl items-center justify-center text-ink-500 hover:text-ink-900 dark:hover:text-white hover:bg-ink-100 dark:hover:bg-white/5 transition-colors" aria-label="Notices">
               <Icon.Bell width={17} height={17} />
             </Link>
-            <Link href="/dashboard/profile" className="hidden md:flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-xl hover:bg-ink-100 dark:hover:bg-white/5 transition-colors">
+            <Link href="/dashboard/profile" className="hidden lg:flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-xl hover:bg-ink-100 dark:hover:bg-white/5 transition-colors">
               <Avatar name={user.name} initials={user.avatar} size={28} />
               <span className="text-[13px] font-semibold text-ink-800 dark:text-ink-100">{user.name.split(" ")[0]}</span>
             </Link>
@@ -196,11 +196,11 @@ export default function DashboardShell({ user, children }) {
       </div>
 
       {/* Mobile bottom tab bar */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/90 dark:bg-ink-950/90 backdrop-blur-xl border-t border-ink-900/[0.06] dark:border-white/[0.06] flex items-stretch" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-label="Tabs">
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/90 dark:bg-ink-950/90 backdrop-blur-xl border-t border-ink-900/[0.06] dark:border-white/[0.06] flex items-stretch" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-label="Tabs">
         {TABS.map((tab) => {
           const active = isActive(pathname, tab);
           return (
-            <Link key={tab.href} href={tab.href} className={`flex-1 flex flex-col items-center justify-center gap-1 py-2.5 transition-colors ${active ? "text-ink-950 dark:text-white" : "text-ink-400"}`}>
+            <Link key={tab.href} href={tab.href} aria-current={active ? "page" : undefined} className={`flex-1 min-h-[56px] flex flex-col items-center justify-center gap-1 py-2.5 transition-colors ${active ? "text-ink-950 dark:text-white" : "text-ink-400"}`}>
               <span className={`w-12 h-7 rounded-full flex items-center justify-center transition-colors ${active ? "bg-brand-500/15 text-brand-700 dark:text-brand-300" : ""}`}>
                 <tab.icon width={20} height={20} strokeWidth={active ? 2.2 : 1.8} />
               </span>
@@ -208,7 +208,7 @@ export default function DashboardShell({ user, children }) {
             </Link>
           );
         })}
-        <button onClick={() => setSheetOpen(true)} className={`flex-1 flex flex-col items-center justify-center gap-1 py-2.5 ${!onATab ? "text-ink-950 dark:text-white" : "text-ink-400"}`}>
+        <button onClick={() => setSheetOpen(true)} aria-label="More menu" className={`flex-1 min-h-[56px] flex flex-col items-center justify-center gap-1 py-2.5 ${!onATab ? "text-ink-950 dark:text-white" : "text-ink-400"}`}>
           <span className={`w-12 h-7 rounded-full flex items-center justify-center ${!onATab ? "bg-brand-500/15 text-brand-700 dark:text-brand-300" : ""}`}>
             <Icon.Menu width={20} height={20} strokeWidth={!onATab ? 2.2 : 1.8} />
           </span>
@@ -218,8 +218,8 @@ export default function DashboardShell({ user, children }) {
 
       {sheetOpen && (
         <>
-          <div className="md:hidden fixed inset-0 bg-ink-950/50 backdrop-blur-sm z-50 animate-fadeIn" onClick={() => setSheetOpen(false)} />
-          <div className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-white dark:bg-ink-900 rounded-t-3xl max-h-[85vh] flex flex-col animate-slideUp shadow-popover" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+          <div className="lg:hidden fixed inset-0 bg-ink-950/50 backdrop-blur-sm z-50 animate-fadeIn" onClick={() => setSheetOpen(false)} />
+          <div className="lg:hidden fixed bottom-0 inset-x-0 z-50 bg-white dark:bg-ink-900 rounded-t-3xl max-h-[85dvh] flex flex-col animate-slideUp shadow-popover" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
             <div className="w-10 h-1.5 bg-ink-200 dark:bg-ink-700 rounded-full mx-auto mt-3 mb-1 flex-shrink-0" />
             <div className="px-5 py-3.5 flex items-center gap-3 border-b border-ink-100 dark:border-white/[0.06] flex-shrink-0">
               <Avatar name={user.name} initials={user.avatar} size={40} />

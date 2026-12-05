@@ -39,15 +39,29 @@ export async function GET(request) {
   }
 
   const requestedClub = searchParams.get("club");
-  const search = searchParams.get("search")?.trim().toLowerCase();
+  const search = searchParams.get("search")?.trim();
   const where = { ...studentScope(ctx) };
   if (requestedClub && can(ctx.user.role, "students.move_branch")) where.clubId = requestedClub;
+  // Push name/guardian search to Postgres instead of filtering all rows in JS.
+  if (search) {
+    where.OR = [
+      { user: { name: { contains: search, mode: "insensitive" } } },
+      { guardian: { contains: search, mode: "insensitive" } },
+    ];
+  }
+  // Explicit select — avoids pulling photo (base64 JPEG, up to 200 KB),
+  // addresses, NIDs, and other large fields that are only needed in the
+  // single-record detail view above.
   const students = await db.student.findMany({
-    where, include: { user: { select: { id: true, name: true, email: true, phone: true, avatar: true, active: true } }, club: { select: { id: true, name: true } } },
+    where,
+    select: {
+      id: true, userId: true, age: true, guardian: true, program: true, clubId: true, enrollDate: true,
+      user: { select: { id: true, name: true, email: true, phone: true, avatar: true, active: true } },
+      club: { select: { id: true, name: true } },
+    },
     orderBy: { enrollDate: "desc" },
   });
-  const result = students.map((s) => ({ id:s.id,userId:s.userId,name:s.user.name,email:s.user.email,phone:s.user.phone,avatar:s.user.avatar,age:s.age,guardian:s.guardian,program:s.program,club:s.club?.name||"",clubId:s.clubId,enrollDate:s.enrollDate,status:s.user.active?"active":"inactive" }));
-  return json(search ? result.filter(s => s.name.toLowerCase().includes(search) || (s.guardian||"").toLowerCase().includes(search)) : result);
+  return json(students.map((s) => ({ id:s.id,userId:s.userId,name:s.user.name,email:s.user.email,phone:s.user.phone,avatar:s.user.avatar,age:s.age,guardian:s.guardian,program:s.program,club:s.club?.name||"",clubId:s.clubId,enrollDate:s.enrollDate,status:s.user.active?"active":"inactive" })));
 }
 
 export async function POST(request) {

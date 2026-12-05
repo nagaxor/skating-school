@@ -1,4 +1,5 @@
 import { Inter, Sora } from "next/font/google";
+import { headers } from "next/headers";
 import "./globals.css";
 import PWARegister from "@/components/PWARegister";
 import { ThemeProvider } from "@/lib/theme-context";
@@ -65,13 +66,20 @@ export const metadata = {
 export const viewport = {
   width: "device-width",
   initialScale: 1,
+  // "cover" lets the page reach under the iPhone notch/home bar so env(safe-area-inset-*) returns real values.
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
     { media: "(prefers-color-scheme: dark)", color: "#030407" },
   ],
 };
 
-export default function RootLayout({ children }) {
+export default async function RootLayout({ children }) {
+  // The nonce is set by middleware on every request so the browser accepts the
+  // inline theme-detection script below under a strict nonce-based CSP.
+  const nonce = (await headers()).get("x-nonce") ?? "";
+
   return (
     // suppressHydrationWarning: the inline theme script below adds `dark` to
     // <html> before React hydrates, which is intentional.
@@ -79,8 +87,12 @@ export default function RootLayout({ children }) {
       <head>
         {/* Runs before first paint to set html.dark from the saved
             preference (or OS preference on first visit) — without this,
-            there's a visible flash of light mode before React hydrates. */}
+            there's a visible flash of light mode before React hydrates.
+            The nonce attribute is required by the nonce-based CSP from middleware. */}
+        {/* suppressHydrationWarning: browsers hide nonce values from the DOM (reads as ""), which React would flag. */}
         <script
+          nonce={nonce}
+          suppressHydrationWarning
           dangerouslySetInnerHTML={{
             __html: `(function(){try{var t=localStorage.getItem("oss-theme");var d=t?t==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;if(d)document.documentElement.classList.add("dark");}catch(e){}})();`,
           }}

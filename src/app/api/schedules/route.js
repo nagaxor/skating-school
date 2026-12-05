@@ -8,7 +8,8 @@ export async function GET(){
   const ctx=await getAuthContext(); { const denied = requirePermission(ctx, "schedules.read"); if (denied) return denied; }
   const clubIds=await visibleClubIds(ctx); const where= clubIds===null ? {} : {clubId:{in:clubIds}};
   const schedules=await db.schedule.findMany({where,include:{club:{select:{name:true}},instructor:{include:{user:{select:{name:true}}}}},orderBy:[{day:'asc'},{time:'asc'}]});
-  return json(schedules.map(s=>({id:s.id,day:s.day,time:s.time,program:s.program,club:s.club.name,clubId:s.clubId,instructor:s.instructor.user.name,instructorId:s.instructorId})));
+  // Schedules change rarely; cache privately for 1 min, serve stale for 10.
+  return json(schedules.map(s=>({id:s.id,day:s.day,time:s.time,program:s.program,club:s.club.name,clubId:s.clubId,instructor:s.instructor.user.name,instructorId:s.instructorId})),200,{"Cache-Control":"private, max-age=60, stale-while-revalidate=600"});
 }
 
 export async function POST(request){

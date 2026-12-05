@@ -1,5 +1,20 @@
 # Changelog (newest first; one entry per change)
 
+- **2026-12-06** — Public footer: "Secure portal · encrypted sign-in" → "Developed by nagaxor" linking to https://github.com/nagaxor (new tab).
+
+- **2026-12-05** — Fixed hydration error on every page (browsers hide the theme script's `nonce` → `suppressHydrationWarning` on that tag).
+  Fees page: top-right lime "Taka" box + cobalt "Payments" count box, follow search/month filters; month filter defaults to the current month (Dhaka).
+
+- **2026-12-05** — **Phone/tablet launcher for staff.** Below `lg`, users with `attendance.mark` land on equal-size coloured tiles (Attendance, Payment, Dashboard,
+  then the RBAC-filtered sidebar MENU); "Dashboard" → `/dashboard?view=overview` (charts, "All options" back link). Desktop unchanged.
+  Shell breakpoint md → lg: tablets get the phone header + bottom tabs; sidebar only on ≥1024px.
+
+- **2026-12-05** — **Check-in time.** `Attendance.scannedAt` now = time marked present (QR or by hand; first time kept on re-save; past-day corrections get none).
+  Shown as Dhaka 12h time (`lib/time.js`) on the guardian home/child pill, Recent classes list + grid tooltip, and the staff attendance cards. No migration.
+
+- **2026-12-05** — **iPhone/Android web view.** Viewport `viewport-fit=cover` (safe-area insets now real), header/tab bar/toast/content padded for notch + home bar,
+  inputs 16px on phones (no iOS zoom), `min-h-screen`/sheets/modals use `dvh`, 44px tap targets, no tap flash / pull bounce, manifest id/scope/shortcuts. Dev "N" indicator turned off (it covered the phone header/tab bar).
+
 - **2026-12-05** — **Photo upload hardening.** New `lib/image-sanitize.js` (pure JS): the server accepts JPEG only, parses it fully and REBUILDS it (drops EXIF/GPS,
   XMP, ICC, comments and anything after EOI = polyglots), needs SOI/frame/scan/EOI, ≤6000 px a side, ≤40 MP, ≤300 KB. The stored photo is the cleaned one.
   Browser: checks the real file signature (not just the extension), refuses images over 50 MP before drawing to a canvas, re-encodes to JPEG. Smoke 104/104 (+8 photo attacks).

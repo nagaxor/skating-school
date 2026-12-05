@@ -113,6 +113,7 @@ model Instructor {
   club     Club?     @relation(fields: [clubId], references: [id])
   schedules Schedule[]
 
+  @@index([clubId])
   @@map("instructors")
 }
 
@@ -190,7 +191,7 @@ model Attendance {
   date      DateTime @db.Date
   status    String   // "present" | "absent"
   source    String   @default("manual") // "manual" | "qr"
-  scannedAt DateTime? @map("scanned_at")
+  scannedAt DateTime? @map("scanned_at") // check-in time: when marked present (QR or by hand); null when absent
   studentId String   @map("student_id")
   markedById String  @map("marked_by_id")
   createdAt DateTime @default(now()) @map("created_at")
@@ -249,7 +250,7 @@ model Notice {
 
   author User @relation(fields: [authorId], references: [id])
 
-  @@index([date])
+  @@index([audience, date])
   @@index([authorId, date])
   @@map("notices")
 }

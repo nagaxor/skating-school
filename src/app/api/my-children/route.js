@@ -26,7 +26,7 @@ export async function GET() {
       user: { select: { name: true, avatar: true, active: true } },
       club: { select: { id: true, name: true, location: true } },
       guardianLinks: { where: { guardianId: ctx.user.id }, select: { relation: true } },
-      attendance: { where: { date: { gte: since } }, orderBy: { date: "desc" }, select: { id: true, date: true, status: true } },
+      attendance: { where: { date: { gte: since } }, orderBy: { date: "desc" }, select: { id: true, date: true, status: true, scannedAt: true } },
       payments: { orderBy: { date: "desc" }, take: 200, select: { id: true, amount: true, method: true, type: true, month: true, receiptNo: true, date: true } },
     },
   });
@@ -37,7 +37,7 @@ export async function GET() {
     : [];
 
   const result = children.map((c) => {
-    const attendance = c.attendance.map((a) => ({ id: a.id, date: a.date.toISOString().slice(0, 10), status: a.status }));
+    const attendance = c.attendance.map((a) => ({ id: a.id, date: a.date.toISOString().slice(0, 10), status: a.status, scannedAt: a.status === "present" ? a.scannedAt : null }));
     const payments = c.payments.map((p) => ({ ...p, date: p.date.toISOString().slice(0, 10) }));
     const thisMonth = today.slice(0, 7);
     const monthRecs = attendance.filter((a) => a.date.startsWith(thisMonth));
@@ -64,6 +64,7 @@ export async function GET() {
       enrollDate: c.enrollDate,
       club: c.club ? { name: c.club.name, location: c.club.location } : null,
       today: todayStatus,
+      todayAt: todayRec?.scannedAt || null,
       month: { present, total: monthRecs.length },
       attendance,
       schedule: slots,

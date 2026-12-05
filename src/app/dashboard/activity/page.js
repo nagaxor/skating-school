@@ -100,7 +100,7 @@ export default function ActivityPage() {
   }
 
   return (
-    <div className="space-y-5 max-w-5xl">
+    <div className="space-y-5">
       <PageHeader title="Activity Log" subtitle="Who did what, and when: sign-ins, payments, account and settings changes." />
 
       <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
@@ -120,12 +120,12 @@ export default function ActivityPage() {
             {groups.map((g) => (
               <section key={g.day} className={cx.card}>
                 <div className="px-5 py-3 border-b border-ink-100 dark:border-white/[0.06] text-[12px] font-semibold text-ink-500 dark:text-ink-400">{g.day}</div>
-                <ul className="divide-y divide-ink-100 dark:divide-white/[0.05]">
-                  {g.rows.map((it) => {
+                <ul>
+                  {g.rows.map((it, idx) => {
                     const [label, tone] = LABELS[it.action] || [it.action, "slate"];
                     const detail = describe(it);
                     return (
-                      <li key={it.id} className="px-5 py-3.5 flex items-start gap-3">
+                      <li key={it.id} className={`px-5 py-3.5 flex items-start gap-3 ${idx % 2 === 0 ? "bg-white dark:bg-transparent" : "bg-ink-50/60 dark:bg-white/[0.025]"}`}>
                         <Avatar name={it.actor?.name || "System"} size={32} />
                         <div className="flex-1 min-w-0">
                           <div className="text-sm text-ink-800 dark:text-ink-200">

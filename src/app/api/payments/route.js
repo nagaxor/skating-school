@@ -8,11 +8,19 @@ import { audit } from "@/lib/security";
 
 export async function GET(request) {
   const ctx=await getAuthContext(); { const denied = requirePermission(ctx, "payments.read"); if (denied) return denied; }
-  const studentId=new URL(request.url).searchParams.get('studentId');
+  const sp=new URL(request.url).searchParams;
+  const studentId=sp.get('studentId');
+  const months=Number(sp.get('months')||0);
+  const limit=Math.min(Number(sp.get('limit')||100),500);
   // Scope first; a studentId filter can only narrow it, never widen it.
   const where={student:studentScope(ctx)};
   if (studentId) where.studentId=String(studentId);
-  const payments=await db.payment.findMany({where,include:{student:{include:{user:{select:{name:true,phone:true}},club:{select:{name:true}}}}},orderBy:{date:'desc'},take:500});
+  if (months>0){const since=new Date();since.setMonth(since.getMonth()-months);since.setDate(1);since.setHours(0,0,0,0);where.date={gte:since};}
+  const payments=await db.payment.findMany({
+    where,
+    select:{id:true,studentId:true,amount:true,method:true,type:true,month:true,receiptNo:true,date:true,
+      student:{select:{guardian:true,program:true,user:{select:{name:true,phone:true}},club:{select:{name:true}}}}},
+    orderBy:{date:'desc'},take:limit});
   return json(payments.map(p=>({id:p.id,studentId:p.studentId,studentName:p.student.user.name,studentPhone:p.student.user.phone,club:p.student.club?.name||'',program:p.student.program,guardian:p.student.guardian,amount:p.amount,method:p.method,type:p.type,month:p.month,receiptNo:p.receiptNo,date:p.date.toISOString().slice(0,10)})));
 }
 

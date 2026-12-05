@@ -7,6 +7,7 @@ import { can } from "@/lib/rbac";
 import { Icon } from "@/components/Icons";
 import { PageLoading, EmptyState, Toast, PageHeader, Avatar, Badge, cx } from "@/components/ui";
 import QrScanner from "@/components/QrScanner";
+import { timeDhaka } from "@/lib/time";
 
 // Today in Bangladesh (display only; the server decides the real date).
 const dhakaToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -171,7 +172,7 @@ function ScanPanel({ students, records, scanned, onMarked }) {
                 <li key={`${s.id}-${s.time}`} className={`px-5 py-2.5 flex items-center gap-3 ${i === 0 ? "animate-itemIn" : ""}`}>
                   <Avatar name={s.name} initials={s.avatar} size={30} />
                   <span className="flex-1 text-sm font-semibold text-ink-900 dark:text-white truncate">{s.name}</span>
-                  <span className="text-[11px] text-ink-400 tabular">{new Date(s.time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</span>
+                  <span className="text-[11px] text-ink-400 tabular">{timeDhaka(s.time)}</span>
                 </li>
               ))}
             </ul>
@@ -208,7 +209,9 @@ function ManualPanel({ students, marks, records, toggle, save, saving, markAll }
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {students.map((s) => {
           const state = marks[s.id];
-          const viaQr = records[s.id]?.source === "qr" && records[s.id]?.status === state;
+          const rec = records[s.id];
+          const viaQr = rec?.source === "qr" && rec?.status === state;
+          const at = state === "present" && rec?.status === "present" ? timeDhaka(rec.scannedAt) : "";
           return (
             <div key={s.id} className={`flex items-center justify-between p-4 rounded-2xl border transition-colors bg-white dark:bg-ink-900 ${state === "present" ? "border-emerald-400/60 !bg-emerald-500/[0.06]" : state === "absent" ? "border-red-400/60 !bg-red-500/[0.06]" : "border-ink-900/[0.06] dark:border-white/[0.07]"}`}>
               <div className="flex items-center gap-3 min-w-0">
@@ -216,6 +219,7 @@ function ManualPanel({ students, marks, records, toggle, save, saving, markAll }
                 <div className="min-w-0">
                   <div className="font-semibold text-sm text-ink-900 dark:text-ink-100 truncate">{s.name}</div>
                   <div className="text-xs text-ink-500 truncate">{s.program} · {s.club || "Unassigned"}{viaQr ? " · scanned" : ""}</div>
+                  {at && <div className="text-[11.5px] font-medium text-emerald-600 dark:text-emerald-400 mt-0.5 inline-flex items-center gap-1 tabular"><Icon.Clock width={11} height={11} />In at {at}</div>}
                 </div>
               </div>
               <div className="flex gap-1.5 flex-shrink-0">

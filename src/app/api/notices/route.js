@@ -4,13 +4,14 @@ import { json } from "@/lib/auth";
 import { noticeCreateSchema, idSchema } from "@/lib/validation";
 import { audit } from "@/lib/security";
 
-export async function GET(){
+export async function GET(request){
   const ctx=await getAuthContext(); { const denied = requirePermission(ctx, "notices.read"); if (denied) return denied; }
   // Everyone sees "All"; branch notices only for branches in the caller's scope.
   const clubIds=await visibleClubIds(ctx);
   const names= clubIds===null ? null : (await db.club.findMany({where:{id:{in:clubIds}},select:{name:true}})).map(c=>c.name);
   const where= names===null ? {} : {audience:{in:['All',...names]}};
-  const notices=await db.notice.findMany({where,include:{author:{select:{name:true}}},orderBy:{date:'desc'},take:300});
+  const limit=Math.min(Number(new URL(request.url).searchParams.get('limit')||50),200);
+  const notices=await db.notice.findMany({where,include:{author:{select:{name:true}}},orderBy:{date:'desc'},take:limit});
   return json(notices.map(n=>({id:n.id,title:n.title,body:n.body,audience:n.audience,urgent:n.urgent,author:n.author.name,mine:n.authorId===ctx.user.id,date:n.date.toISOString().slice(0,10)})));
 }
 

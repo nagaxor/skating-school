@@ -11,6 +11,8 @@ export async function getAuthContext() {
       where: { id: String(session.id) },
       select: {
         id: true, name: true, email: true, role: true, active: true, sessionVersion: true,
+        // Extra fields needed by dashboard layout (avoids a second db.user.findUnique there)
+        avatar: true, phone: true, lastLoginAt: true,
         instructor: { select: { id: true, clubId: true } },
         student: { select: { id: true, clubId: true } },
       },

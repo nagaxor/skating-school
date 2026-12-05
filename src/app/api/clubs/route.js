@@ -16,7 +16,8 @@ export async function GET(request) {
       orderBy: { name: "asc" },
       select: { id: true, name: true, location: true },
     });
-    return json(clubs);
+    // Club list rarely changes — safe to cache publicly for 10 min.
+    return json(clubs, 200, { "Cache-Control": "public, max-age=600, stale-while-revalidate=3600" });
   }
 
   const showAll = new URL(request.url).searchParams.get("all") === "1";
@@ -35,7 +36,9 @@ export async function GET(request) {
     clubs.map((c) => ({
       id: c.id, name: c.name, location: c.location, status: c.status,
       studentCount: c._count.students, instructorCount: c._count.instructors,
-    }))
+    })),
+    200,
+    { "Cache-Control": "private, max-age=300, stale-while-revalidate=3600" }
   );
 }
 

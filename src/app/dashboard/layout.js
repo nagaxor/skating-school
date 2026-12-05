@@ -8,23 +8,20 @@ import DashboardShell from "@/components/DashboardShell";
 export const metadata = { title: "Dashboard", robots: { index: false, follow: false } };
 
 export default async function DashboardLayout({ children }) {
-  // Same checks as the API: valid JWT, active user, matching role and
-  // session version (so revoked sessions can't even render the shell).
+  // getAuthContext is wrapped in React.cache() — this call and any subsequent
+  // call in the same render tree share one DB round-trip.
   const ctx = await getAuthContext();
   if (!ctx) redirect("/login");
 
-  const user = await db.user.findUnique({
-    where: { id: ctx.user.id },
-    select: { id: true, name: true, email: true, role: true, avatar: true, phone: true, lastLoginAt: true },
-  });
-  if (!user) redirect("/login");
-
-  const clubId = ctx.user.instructor?.clubId || ctx.user.student?.clubId || null;
+  // ctx.user already has id/name/email/role/avatar/phone/lastLoginAt/instructor/student
+  // from the cache()'d query above — no second db.user.findUnique needed.
+  const { user: u } = ctx;
+  const clubId = u.instructor?.clubId || u.student?.clubId || null;
   const club = clubId ? await db.club.findUnique({ where: { id: clubId }, select: { id: true, name: true } }) : null;
 
   const serializedUser = {
-    ...user,
-    lastLoginAt: user.lastLoginAt?.toISOString() || null,
+    id: u.id, name: u.name, email: u.email, role: u.role, avatar: u.avatar, phone: u.phone,
+    lastLoginAt: u.lastLoginAt?.toISOString() || null,
     club: club?.name || "All Clubs",
     clubId: club?.id || null,
   };

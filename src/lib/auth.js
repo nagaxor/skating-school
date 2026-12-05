@@ -1,10 +1,13 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 
-const COOKIE_NAME = "oss-token";
+// __Host- prefix (production only — requires HTTPS) forces the browser to
+// enforce Secure + Path=/ + no Domain on its own. A compromised subdomain
+// cannot plant a cookie that overrides ours.
+const COOKIE_NAME = process.env.NODE_ENV === "production" ? "__Host-oss-token" : "oss-token";
 const ISSUER = "online-skating-school";
 const AUDIENCE = "oss-dashboard";
-const SESSION_SECONDS = 60 * 60 * 12;
+export const SESSION_SECONDS = 10 * 60; // 10-minute sessions; client uses this value too
 
 function getSecret() {
   const value = process.env.JWT_SECRET;
@@ -51,20 +54,25 @@ function isSecureRequest(request) {
   try { return new URL(request.url).protocol === "https:"; } catch { return false; }
 }
 
+const COOKIE_OPTS = (request, extra = {}) => ({
+  httpOnly: true,
+  secure: isSecureRequest(request),
+  // "strict" never sends the cookie on any cross-site request — not even a
+  // top-level GET from an external link. Safe for a closed management app.
+  sameSite: "strict",
+  path: "/",
+  // No `domain` attribute: scoped to the exact host only.
+  ...extra,
+});
+
 export async function setAuthCookie(token, request) {
   const store = await cookies();
-  store.set(COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: isSecureRequest(request),
-    sameSite: "lax",
-    maxAge: SESSION_SECONDS,
-    path: "/",
-  });
+  store.set(COOKIE_NAME, token, COOKIE_OPTS(request, { maxAge: SESSION_SECONDS }));
 }
 
 export async function removeAuthCookie(request) {
   const store = await cookies();
-  store.set(COOKIE_NAME, "", { httpOnly: true, secure: isSecureRequest(request), sameSite: "lax", maxAge: 0, path: "/" });
+  store.set(COOKIE_NAME, "", COOKIE_OPTS(request, { maxAge: 0 }));
 }
 
 export async function getSession() {

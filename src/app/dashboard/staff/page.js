@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { Icon } from "@/components/Icons";
 import { Badge, PageLoading, EmptyState, Toast, ModalShell, ConfirmDialog, PageHeader, StatCard, Avatar, cx } from "@/components/ui";
 import { ResetPasswordModal, strongPassword, PASSWORD_HINT } from "@/components/AccountActions";
+import { rules, cleanText, normalizeMobile } from "@/lib/input-rules";
 
 export default function StaffPage() {
   const { user: me } = useAuth();
@@ -143,40 +144,87 @@ function InstructorModal({ mode, initial, clubs, onClose, onSave }) {
   const [form, setForm] = useState(isEdit
     ? { name: initial.name, phone: initial.phone || "", specialization: initial.specialization || "", clubId: initial.clubId || "" }
     : { name: "", email: "", password: "", phone: "", specialization: "", clubId: "" });
+  const [touched, setTouched] = useState({});
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
   const u = (k, v) => setForm((p) => ({ ...p, [k]: v }));
+  const touch = (k) => setTouched((p) => ({ ...p, [k]: true }));
+
+  const errs = {
+    name: rules.name(form.name, "full name"),
+    email: isEdit ? "" : rules.email(form.email),
+    password: isEdit ? "" : (strongPassword(form.password) ? "" : PASSWORD_HINT),
+    phone: rules.optionalMobile(form.phone),
+    specialization: cleanText(form.specialization).length > 100 ? "Keep it under 100 characters" : "",
+  };
+  const show = (k) => !!(touched[k] && errs[k]);
+  const isValid = Object.values(errs).every((e) => !e);
+
+  // Build full input class with conditional ring colour (matches cx.input, overrides ring on error).
+  const iCls = (k) => {
+    const base = "w-full px-3.5 py-2.5 rounded-xl text-sm bg-white dark:bg-ink-950/60 text-ink-900 dark:text-ink-100 ring-1 ring-inset transition-shadow duration-150 outline-none placeholder:text-ink-400 dark:placeholder:text-ink-500 ";
+    return base + (show(k) ? "ring-red-400 dark:ring-red-500 focus:ring-2 focus:ring-red-500" : "ring-ink-900/10 dark:ring-white/10 focus:ring-2 focus:ring-brand-500");
+  };
+  const fErr = (k) => show(k) ? <p className="text-[11px] text-red-500 mt-1">{errs[k]}</p> : null;
 
   const submit = async () => {
+    setTouched({ name: true, email: true, password: true, phone: true, specialization: true });
+    if (!isValid) return;
     setError(""); setSubmitting(true);
-    try { await onSave({ ...form, clubId: form.clubId || null }); } catch (e) { setError(e.message); }
+    try {
+      const payload = {
+        name: cleanText(form.name),
+        phone: form.phone.trim() ? (normalizeMobile(form.phone) || form.phone.trim()) : "",
+        specialization: cleanText(form.specialization),
+        clubId: form.clubId || null,
+        ...(!isEdit ? { email: form.email.trim().toLowerCase(), password: form.password } : {}),
+      };
+      await onSave(payload);
+    } catch (e) { setError(e.message); }
     finally { setSubmitting(false); }
   };
-  const valid = form.name.trim().length >= 2 && (isEdit || (/\S+@\S+\.\S+/.test(form.email) && strongPassword(form.password)));
 
   return (
     <ModalShell title={isEdit ? `Edit ${initial.name}` : "Add an instructor"} subtitle={isEdit ? initial.email : "Creates a staff login scoped to one branch."} onClose={onClose}
       footer={<>
         <button onClick={onClose} className={cx.btnSecondary}>Cancel</button>
-        <button disabled={!valid || submitting} onClick={submit} className={cx.btnPrimary}>{submitting ? "Saving…" : isEdit ? "Save changes" : "Create instructor"}</button>
+        <button disabled={submitting} onClick={submit} className={cx.btnPrimary}>{submitting ? "Saving…" : isEdit ? "Save changes" : "Create instructor"}</button>
       </>}>
       {error && <div className="bg-red-500/[0.07] ring-1 ring-red-500/20 text-red-700 dark:text-red-300 text-sm px-4 py-3 rounded-xl">{error}</div>}
-      <div><label className={cx.label}>Full name *</label><input className={cx.input} value={form.name} onChange={(e) => u("name", e.target.value)} /></div>
+      <div>
+        <label className={cx.label}>Full name *</label>
+        <input className={iCls("name")} value={form.name} onChange={(e) => u("name", e.target.value)} onBlur={() => touch("name")} />
+        {fErr("name")}
+      </div>
       {!isEdit && (
         <div className="grid sm:grid-cols-2 gap-3">
-          <div><label className={cx.label}>Email *</label><input type="email" autoComplete="off" className={cx.input} value={form.email} onChange={(e) => u("email", e.target.value)} /></div>
+          <div>
+            <label className={cx.label}>Email *</label>
+            <input type="email" autoComplete="off" className={iCls("email")} value={form.email} onChange={(e) => u("email", e.target.value)} onBlur={() => touch("email")} />
+            {fErr("email")}
+          </div>
           <div>
             <label className={cx.label}>Temporary password *</label>
-            <input type="password" autoComplete="new-password" className={cx.input} value={form.password} onChange={(e) => u("password", e.target.value)} />
-            <p className={`text-[11px] mt-1 ${form.password && !strongPassword(form.password) ? "text-red-500" : "text-ink-400"}`}>{PASSWORD_HINT}</p>
+            <input type="password" autoComplete="new-password" className={iCls("password")} value={form.password} onChange={(e) => u("password", e.target.value)} onBlur={() => touch("password")} />
+            {show("password") ? <p className="text-[11px] text-red-500 mt-1">{errs.password}</p> : <p className="text-[11px] text-ink-400 mt-1">{PASSWORD_HINT}</p>}
           </div>
         </div>
       )}
       <div className="grid sm:grid-cols-2 gap-3">
-        <div><label className={cx.label}>Phone</label><input className={cx.input} inputMode="tel" value={form.phone} onChange={(e) => u("phone", e.target.value)} /></div>
-        <div><label className={cx.label}>Specialization</label><input className={cx.input} placeholder="e.g. Speed skating" value={form.specialization} onChange={(e) => u("specialization", e.target.value)} /></div>
+        <div>
+          <label className={cx.label}>Phone</label>
+          <input className={iCls("phone")} inputMode="tel" value={form.phone} onChange={(e) => u("phone", e.target.value)} onBlur={() => touch("phone")} />
+          {fErr("phone")}
+        </div>
+        <div>
+          <label className={cx.label}>Specialization</label>
+          <input className={iCls("specialization")} placeholder="e.g. Speed skating" value={form.specialization} onChange={(e) => u("specialization", e.target.value)} onBlur={() => touch("specialization")} />
+          {fErr("specialization")}
+        </div>
       </div>
-      <div><label className={cx.label}>Branch</label>
+      <div>
+        <label className={cx.label}>Branch</label>
         <select className={cx.input} value={form.clubId} onChange={(e) => u("clubId", e.target.value)}>
           <option value="">No branch yet</option>
           {clubs.map((c) => <option key={c.id} value={c.id}>{c.name}{c.status !== "active" ? " (inactive)" : ""}</option>)}

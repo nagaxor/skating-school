@@ -8,7 +8,11 @@ import { Logo, RinkLines } from "@/components/Brand";
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("reason") === "idle"
+      ? "Your session expired after 10 minutes of inactivity. Please sign in again."
+      : ""
+  );
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [capsLock, setCapsLock] = useState(false);

@@ -236,7 +236,9 @@ function SiteFooter() {
       </div>
       <div className={`${wrap} mt-8`}><div className="pt-6 border-t border-white/[0.06] flex flex-wrap justify-between gap-3 text-[12.5px] text-ink-400">
         <span>© 2020–{new Date().getFullYear()} Online Skating School. All rights reserved.</span>
-        <span className="inline-flex items-center gap-1.5"><Icon.Lock width={12} height={12} /> Secure portal · encrypted sign-in</span>
+        <a href="https://github.com/nagaxor" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-lime-400 transition-colors">
+          Developed by <span className="font-semibold text-white">nagaxor</span> <Icon.ArrowUpRight width={12} height={12} />
+        </a>
       </div></div>
     </footer>
   );

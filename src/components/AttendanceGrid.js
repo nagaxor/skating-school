@@ -2,10 +2,11 @@
 
 import { Icon } from "@/components/Icons";
 import { Badge, EmptyState, cx } from "@/components/ui";
+import { timeDhaka } from "@/lib/time";
 
 // Last 12 weeks as a GitHub-style grid: green = present, red = absent, grey = no class.
 export default function AttendanceGrid({ records }) {
-  const byDate = new Map(records.map((r) => [r.date, r.status]));
+  const byDate = new Map(records.map((r) => [r.date, r]));
   const today = new Date();
   // Columns are Sat→Fri weeks (the school week); the last column holds today.
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 1) % 7) - 7 * 11);
@@ -16,7 +17,8 @@ export default function AttendanceGrid({ records }) {
     for (let d = 0; d < 7; d++) {
       const dt = new Date(start.getFullYear(), start.getMonth(), start.getDate() + w * 7 + d);
       const key = localKey(dt);
-      days.push({ key, status: byDate.get(key), future: dt > today });
+      const rec = byDate.get(key);
+      days.push({ key, status: rec?.status, at: rec?.status === "present" ? rec.scannedAt : null, future: dt > today });
     }
     weeks.push(days);
   }
@@ -33,7 +35,7 @@ export default function AttendanceGrid({ records }) {
           {weeks.map((week, i) => (
             <div key={i} className="grid grid-rows-7 gap-1.5">
               {week.map((d) => (
-                <span key={d.key} title={`${d.key}${d.status ? ` · ${d.status}` : ""}`}
+                <span key={d.key} title={`${d.key}${d.status ? ` · ${d.status}` : ""}${d.at ? ` · ${timeDhaka(d.at)}` : ""}`}
                   className={`w-4 h-4 rounded-[4px] ${d.future ? "opacity-0" : d.status === "present" ? "bg-emerald-500" : d.status === "absent" ? "bg-red-400" : "bg-ink-100 dark:bg-white/[0.06]"}`} />
               ))}
             </div>
@@ -52,7 +54,12 @@ export default function AttendanceGrid({ records }) {
             {recent.map((r) => (
               <li key={r.id} className="px-5 py-3 flex items-center justify-between text-sm">
                 <span className="text-ink-700 dark:text-ink-300 tabular">{new Date(r.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}</span>
-                <Badge dot tone={r.status === "present" ? "emerald" : "red"}>{r.status === "present" ? "Present" : "Absent"}</Badge>
+                <span className="flex items-center gap-2.5">
+                  {r.status === "present" && r.scannedAt && (
+                    <span className="inline-flex items-center gap-1 text-[12px] text-ink-500 dark:text-ink-400 tabular"><Icon.Clock width={12} height={12} />{timeDhaka(r.scannedAt)}</span>
+                  )}
+                  <Badge dot tone={r.status === "present" ? "emerald" : "red"}>{r.status === "present" ? "Present" : "Absent"}</Badge>
+                </span>
               </li>
             ))}
           </ul>

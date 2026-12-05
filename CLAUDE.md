@@ -206,7 +206,11 @@ to reset it, re-run `db:bootstrap-admin` with a new password).
     `mode="staff"` (photo optional), with a last step "Guardian portal": create new / link existing / skip. Creating or linking needs
     `guardians.manage` (admin). Instructors admit into their own branch with mode none. The success screen shows guardian credentials once + the QR card.
   - Student users get a placeholder email `student.<hex>@no-login.invalid` + a random password (children don't sign in). The UI hides those emails.
-- **QR cards:** `Student.qrToken` (random 144-bit, base64url, unique) + `qrIssuedAt`. The QR encodes `OSS1:<token>`, NEVER the id. Created lazily
+- **QR cards:** `Student.qrToken` (random 144-bit, base64url, unique) + `qrIssuedAt`. The QR encodes a **link** `<NEXT_PUBLIC_APP_URL>/scan/<token>` (so any phone camera can open it; plain text made phone cameras say
+  "no usable data found"), NEVER the id. `parseQr` also accepts old `OSS1:<token>` cards, a bare token, and `/scan/<token>` links on any host.
+  `/scan/[token]` (public) → `/dashboard/scan/[token]` (perm `attendance.scan`), which marks the student present and shows a big result card.
+  Signed out → middleware sends you to `/login?next=<path>` and login returns there (only `/dashboard...` paths are allowed, so there's no open redirect).
+  Printed cards only work from a phone camera if NEXT_PUBLIC_APP_URL was the real https origin when they were printed. Created lazily
   (`ensureTokens`) or at admission. `GET /api/students/qr?id=|?club=` (scoped like students.read; guardians see their own children's cards),
   `POST /api/students/qr?id=` re-issues (perm `students.qr_rotate`), which cancels the old card. QR images are rendered in the browser with
   `qrcode` (`components/QrCard.js`, printable card). Pages: student detail "QR card" button (QrCardModal), guardian child page "Attendance QR card",
@@ -219,7 +223,7 @@ to reset it, re-run `db:bootstrap-admin` with a new password).
   "Date is set automatically". Attendance rows carry `source` (manual|qr).
 - Camera: Permissions-Policy `camera=(self)` in next.config.js (it was `camera=()`, which blocked getUserMedia).
 - Packages added with owner approval: `qrcode@1.5.4`, `jsqr@1.4.0`.
-- Verified: security smoke 66/66 (incl. scan scope, idempotency, re-issue, today-only, admission guardian rules); a real camera test (headless
+- Verified: security smoke 66/66 (68 after the 2026-12-05 QR-link change) (incl. scan scope, idempotency, re-issue, today-only, admission guardian rules); a real camera test (headless
   Chrome with a fake camera feed of a QR card → student marked present); public admission → guardian portal; `npm run build` OK.
 - Local migration note: `prisma migrate dev` is interactive (fails in this terminal) → generate SQL with `prisma migrate diff --from-migrations
   ... --shadow-database-url postgresql://skating:skating_local@127.0.0.1:5433/skating_shadow --script` into a new migration folder, then
@@ -317,6 +321,11 @@ to reset it, re-run `db:bootstrap-admin` with a new password).
 ---
 
 ## Changelog
+- **2026-12-05** — **QR fix: "no usable data found" on phone cameras.** Cards now encode a link (`/scan/<token>`) instead of the plain text `OSS1:`.
+  New pages `/scan/[token]` (redirect) and `/dashboard/scan/[token]` (marks present, shows the result); RBAC route `/dashboard/scan` → attendance.scan;
+  middleware adds `?next=` and login honours it (`/dashboard` paths only). Old cards still scan in the app. Security smoke 68/68.
+  Files: lib/{qr,rbac}.js, middleware.js, app/login/page.js, app/scan/[token]/page.js, app/dashboard/scan/[token]/page.js,
+  components/{QrCard,QrScanner}.js, scripts/security-smoke.mjs.
 <!-- Newest first. Format: YYYY-MM-DD — what changed — files touched -->
 - **2026-11-15** — **Admissions + QR attendance.** Staff admission page with a guardian-account step; the public admission creates a guardian login;
   student QR cards (secret token, re-issue, print sheet, guardian view); scan attendance with a camera or USB scanner; server-side Dhaka "today";

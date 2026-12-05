@@ -96,7 +96,7 @@ export default function QrScanner({ onCode, paused = false }) {
       </div>
 
       <form onSubmit={(e) => { e.preventDefault(); if (typed.trim()) { onCode(typed.trim()); setTyped(""); } }} className="flex gap-2">
-        <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="USB scanner or type the card code (OSS1:…)" className={cx.input} aria-label="Scanned code" autoComplete="off" spellCheck={false} />
+        <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="USB scanner, or paste the card link" className={cx.input} aria-label="Scanned code" autoComplete="off" spellCheck={false} />
         <button type="submit" className={cx.btnSecondary}>Mark</button>
       </form>
     </div>

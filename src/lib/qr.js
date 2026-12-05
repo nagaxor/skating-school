@@ -1,23 +1,35 @@
 import crypto from "node:crypto";
 import { db } from "@/lib/db";
+import { SITE_URL } from "@/lib/seo";
 
 // Student attendance QR codes.
-// The QR encodes "OSS1:<token>": a random, unguessable secret stored on the
-// student row. It is NOT the student id, so cards can't be forged by guessing,
-// and rotating the token instantly cancels a lost card.
+// The QR encodes a LINK: <site>/scan/<token>. A phone's normal camera app
+// can open it (plain text made phone cameras say "no usable data found").
+// The token is a random, unguessable secret stored on the student row. It is
+// NOT the student id, and rotating it instantly cancels a lost card.
+// Older printed cards that encode "OSS1:<token>" are still accepted.
 export const QR_PREFIX = "OSS1:";
+export const SCAN_PATH = "/scan/";
 const TOKEN_RE = /^[A-Za-z0-9_-]{24}$/;
 
 export const newToken = () => crypto.randomBytes(18).toString("base64url"); // 24 chars, 144 bits
 
-export const qrPayload = (token) => `${QR_PREFIX}${token}`;
+export const qrPayload = (token) => `${SITE_URL}${SCAN_PATH}${token}`;
 
 // Accepts the raw scanned text; returns the token or null for anything that isn't ours.
 export function parseQr(text) {
   const t = String(text || "").trim();
-  if (!t.startsWith(QR_PREFIX)) return null;
-  const token = t.slice(QR_PREFIX.length);
-  return TOKEN_RE.test(token) ? token : null;
+  let token = null;
+  if (t.startsWith(QR_PREFIX)) token = t.slice(QR_PREFIX.length);
+  else if (TOKEN_RE.test(t)) token = t; // bare token (from /scan/<token> page)
+  else {
+    // Any URL whose path is /scan/<token> (host may differ: local vs production).
+    try {
+      const m = new URL(t).pathname.match(/^\/scan\/([A-Za-z0-9_-]{24})\/?$/);
+      if (m) token = m[1];
+    } catch {}
+  }
+  return token && TOKEN_RE.test(token) ? token : null;
 }
 
 // Give every listed student a token (only those missing one).

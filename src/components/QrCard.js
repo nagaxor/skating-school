@@ -5,7 +5,7 @@ import QRCode from "qrcode";
 import { LogoMark } from "@/components/Brand";
 import { Avatar } from "@/components/ui";
 
-// Renders a QR payload ("OSS1:<token>") as an SVG string. Generated in the
+// Renders a QR payload (the card link <site>/scan/<token>) as an SVG string. Generated in the
 // browser, so the token never goes to a third-party QR service.
 export function useQrSvg(payload, size = 220) {
   const [svg, setSvg] = useState("");
@@ -42,7 +42,7 @@ export default function QrCard({ card, compact = false }) {
       <div className="px-4 pb-4">
         <div className="aspect-square rounded-xl ring-1 ring-ink-900/10 p-2 bg-white flex items-center justify-center [&>svg]:w-full [&>svg]:h-full"
           dangerouslySetInnerHTML={{ __html: svg }} aria-label={`QR code for ${card?.name}`} role="img" />
-        <div className="text-[10px] text-ink-400 text-center mt-2">Show this at the rink to mark attendance</div>
+        <div className="text-[10px] text-ink-400 text-center mt-2">Teacher scans this with any phone camera</div>
       </div>
     </div>
   );

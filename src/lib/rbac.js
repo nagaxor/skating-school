@@ -98,8 +98,9 @@ export function can(role, permission) {
 
 // Dashboard pages → permission needed to open them (longest prefix wins).
 export const ROUTE_PERMISSIONS = [
-  { path: "/dashboard/students", perm: "students.create" },
-  { path: "/dashboard/admissions", perm: "admissions.create" },        // staff list; guardians/students use their own views
+  { path: "/dashboard/students", perm: "students.create" },        // staff list; guardians/students use their own views
+  { path: "/dashboard/admissions", perm: "admissions.create" },
+  { path: "/dashboard/scan", perm: "attendance.scan" },           // phone-camera QR link lands here
   { path: "/dashboard/guardians", perm: "guardians.manage" },
   { path: "/dashboard/staff", perm: "staff.manage" },
   { path: "/dashboard/branches", perm: "branches.manage" },

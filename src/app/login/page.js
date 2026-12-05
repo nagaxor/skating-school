@@ -34,7 +34,8 @@ export default function LoginPage() {
       }
       // Hard navigation so the new HTTP-only cookie is sent with the first
       // request for the protected server component tree.
-      window.location.assign("/dashboard");
+      const next = new URLSearchParams(window.location.search).get("next") || "";
+      window.location.assign(/^\/dashboard(\/[A-Za-z0-9/_-]*)?$/.test(next) ? next : "/dashboard");
     } catch {
       setError("Unable to reach the server. Please try again.");
       setLoading(false);

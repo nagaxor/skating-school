@@ -1,5 +1,8 @@
 # Changelog (newest first; one entry per change)
 
+- **2026-12-06** — README rewritten as a visual guide: 11 real screenshots in `docs/screenshots/` (desktop + phone, dark, sample local data),
+  features, role table, how-to per role, phone install, local setup (uv/pgserver), deploy, security summary.
+
 - **2026-12-06** — Public footer: "Secure portal · encrypted sign-in" → "Developed by nagaxor" linking to https://github.com/nagaxor (new tab).
 
 - **2026-12-05** — Fixed hydration error on every page (browsers hide the theme script's `nonce` → `suppressHydrationWarning` on that tag).

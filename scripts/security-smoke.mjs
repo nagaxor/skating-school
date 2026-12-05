@@ -255,6 +255,11 @@ console.log("\n— RBAC matrix —");
 
   // ── Admission input validation (each must be REJECTED, nothing created) ──
   const none = { mode: "none" };
+  // 8×8 JPEG carrying EXIF text "GPS-SECRET" + an ICC profile (made once with sharp).
+  const JPG = "/9j/4QDURXhpZgAASUkqAAgAAAAHABIBAwABAAAAAQAAABoBBQABAAAAYgAAABsBBQABAAAAagAAACgBAwABAAAAAgAAABMCAwABAAAAAQAAAJiCAgALAAAAcgAAAGmHBAABAAAAfgAAAAAAAAA4YwAA6AMAADhjAADoAwAAR1BTLVNFQ1JFVAAABgAAkAcABAAAADAyMTABkQcABAAAAAECAwAAoAcABAAAADAxMDABoAMAAQAAAP//AAACoAQAAQAAAAgAAAADoAQAAQAAAAgAAAAAAAAA/+IB8ElDQ19QUk9GSUxFAAEBAAAB4GxjbXMEIAAAbW50clJHQiBYWVogB+IAAwAUAAkADgAdYWNzcE1TRlQAAAAAc2F3c2N0cmwAAAAAAAAAAAAAAAAAAPbWAAEAAAAA0y1oYW5keem/Vlo+AbaDI4VVRvdPqgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKZGVzYwAAAPwAAAAkY3BydAAAASAAAAAid3RwdAAAAUQAAAAUY2hhZAAAAVgAAAAsclhZWgAAAYQAAAAUZ1hZWgAAAZgAAAAUYlhZWgAAAawAAAAUclRSQwAAAcAAAAAgZ1RSQwAAAcAAAAAgYlRSQwAAAcAAAAAgbWx1YwAAAAAAAAABAAAADGVuVVMAAAAIAAAAHABzAFIARwBCbWx1YwAAAAAAAAABAAAADGVuVVMAAAAGAAAAHABDAEMAMAAAWFlaIAAAAAAAAPbWAAEAAAAA0y1zZjMyAAAAAAABDD8AAAXd///zJgAAB5AAAP2S///7of///aIAAAPcAADAcVhZWiAAAAAAAABvoAAAOPIAAAOPWFlaIAAAAAAAAGKWAAC3iQAAGNpYWVogAAAAAAAAJKAAAA+FAAC2xHBhcmEAAAAAAAMAAAACZmkAAPKnAAANWQAAE9AAAApb/9sAQwAGBAUGBQQGBgUGBwcGCAoQCgoJCQoUDg8MEBcUGBgXFBYWGh0lHxobIxwWFiAsICMmJykqKRkfLTAtKDAlKCko/9sAQwEHBwcKCAoTCgoTKBoWGigoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgo/8AAEQgACAAIAwEiAAIRAQMRAf/EABUAAQEAAAAAAAAAAAAAAAAAAAAG/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/EABUBAQEAAAAAAAAAAAAAAAAAAAYH/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AgAFODn//2Q==";
+  const jpgBuf = Buffer.from(JPG, "base64");
+  const asJpg = (buf) => "data:image/jpeg;base64," + buf.toString("base64");
+  const giant = Buffer.from(jpgBuf); { const k = giant.indexOf(Buffer.from([0xff, 0xc0])); giant.writeUInt16BE(60000, k + 5); giant.writeUInt16BE(60000, k + 7); }
   const PNG_SIG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
   const bad = [
     ["HTML/script in name", { name: "<script>alert(1)</script>" }],
@@ -276,6 +281,12 @@ console.log("\n— RBAC matrix —");
     ["object instead of string", { name: { $ne: "" } }],
     ["SVG photo", { photo: "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" }],
     ["photo bytes don't match type", { photo: "data:image/jpeg;base64," + PNG_SIG }],
+    ["PNG photo (JPEG only)", { photo: "data:image/png;base64," + PNG_SIG }],
+    ["HTML disguised as JPEG", { photo: asJpg(Buffer.from("<html><script>alert(1)</script></html>".repeat(5))) }],
+    ["JPEG header + HTML body", { photo: asJpg(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("<script>alert(1)</script>".repeat(10))])) }],
+    ["truncated JPEG (no end)", { photo: asJpg(jpgBuf.subarray(0, jpgBuf.length - 12)) }],
+    ["decompression bomb (60000×60000)", { photo: asJpg(giant) }],
+    ["bad base64 in photo", { photo: "data:image/jpeg;base64,@@@@" }],
     ["guardian name with HTML", {}, { mode: "new", name: "<b>x</b>", email: `bad-${t}@local.test`, password: "Admit-pass-1", relation: "Father" }],
     ["guardian bad phone", {}, { mode: "new", name: "Good Name", email: `bad2-${t}@local.test`, phone: "999", password: "Admit-pass-1", relation: "Father" }],
     ["guardian extra field", {}, { mode: "new", name: "Good Name", email: `bad3-${t}@local.test`, password: "Admit-pass-1", relation: "Father", role: "admin" }],
@@ -291,12 +302,16 @@ console.log("\n— RBAC matrix —");
   check("admission rejects non-JSON content type (415)", form.status === 415, `status ${form.status}`);
   // Accepted + normalised: Bangla name, Bangla digits / +88 / dashes in phone, spaces collapsed, invisible chars stripped.
   const okReg = uniqReg();
-  const good = await call("/api/admissions", { method: "POST", cookie: A, body: admBody(none, { name: "  আরিফ   Rahman​ ", mobile: "+880 1712-345678", fatherMobile: "০১৭১২৩৪৫৬৭৮", birthReg: okReg, photo: "data:image/png;base64," + PNG_SIG }) });
+  const good = await call("/api/admissions", { method: "POST", cookie: A, body: admBody(none, { name: "  আরিফ   Rahman​ ", mobile: "+880 1712-345678", fatherMobile: "০১৭১২৩৪৫৬৭৮", birthReg: okReg,
+    photo: asJpg(Buffer.concat([jpgBuf, Buffer.from("<script>alert('polyglot')</script>")])) }) });
   check("admission accepts Bangla name + Bangla/+88 phone numbers", good.status === 201, `status ${good.status} ${JSON.stringify(good.data?.fields || good.data?.error || "")}`);
   if (good.data?.studentId) {
     made.students.push(good.data.studentId);
     const st = await call(`/api/students?id=${good.data.studentId}`, { cookie: A });
     const row = Array.isArray(st.data) ? st.data[0] : st.data;
+    const stored = Buffer.from(String(row?.photo || "").split(",")[1] || "", "base64");
+    check("photo: EXIF/GPS metadata stripped", stored.length > 100 && !stored.includes("GPS-SECRET") && !stored.includes("Exif"));
+    check("photo: data hidden after the image removed", !stored.includes("<script>") && stored[stored.length - 2] === 0xff && stored[stored.length - 1] === 0xd9);
     check("admission stores normalised values", row?.name === "আরিফ Rahman" && row?.phone === "01712345678", `${row?.name}|${row?.phone}`);
   }
   check("duplicate birth registration rejected (409)", (await call("/api/admissions", { method: "POST", cookie: A, body: admBody(none, { birthReg: okReg }) })).status === 409);

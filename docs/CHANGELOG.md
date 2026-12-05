@@ -1,5 +1,8 @@
 # Changelog (newest first; one entry per change)
 
+- **2026-12-05** — **Photo upload hardening.** New `lib/image-sanitize.js` (pure JS): the server accepts JPEG only, parses it fully and REBUILDS it (drops EXIF/GPS,
+  XMP, ICC, comments and anything after EOI = polyglots), needs SOI/frame/scan/EOI, ≤6000 px a side, ≤40 MP, ≤300 KB. The stored photo is the cleaned one.
+  Browser: checks the real file signature (not just the extension), refuses images over 50 MP before drawing to a canvas, re-encodes to JPEG. Smoke 104/104 (+8 photo attacks).
 - **2026-12-05** — **Admission input hardening** (staff /dashboard/admissions/new + public /admission). New shared `lib/input-rules.js` (allow-list rules used by the form AND Zod):
   Unicode names (Bangla OK), BD mobile `01[3-9]xxxxxxxx` (+88, Bangla digits normalised), NID 10/13/17, birth reg 17, addresses/schools without < > " ` { } =,
   invisible chars stripped, bidi overrides rejected, real dates + age 2–70, blood group enum, `.strict()` (no extra fields). Photo: magic bytes must match type, ≤300 KB.

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sanitizePhotoDataUrl } from "@/lib/image-sanitize";
 import { rules, cleanText, digitsOnly, normalizeMobile, BLOOD_GROUPS } from "@/lib/input-rules";
 
 export const emailSchema = z.string().trim().toLowerCase().email().max(254);
@@ -9,24 +10,15 @@ export const passwordSchema = z.string().min(8, "Use at least 8 characters").max
 const loginPasswordSchema = z.string().min(1).max(128);
 export const PASSWORD_HINT = "At least 8 characters, with a letter and a number";
 export const isStrongPassword = (v) => typeof v === "string" && v.length >= 8 && v.length <= 128 && /[A-Za-z]/.test(v) && /\d/.test(v);
-// Only real raster images as base64 data URLs (no SVG: it can carry script).
-export const photoDataUrlSchema = z.string().max(400_000)
-  .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/, "Photo must be a PNG, JPEG or WebP image")
-  .refine(photoBytesMatch, "The photo file is damaged or isn't the image type it claims to be");
-// Magic-byte check: the decoded data must start with the signature of the
-// declared type (stops polyglots / renamed files) and be ≤ 300 KB.
-function photoBytesMatch(v) {
-  const [, type, b64] = v.match(/^data:image\/(png|jpeg|webp);base64,(.*)$/) || [];
-  if (!b64 || b64.length % 4 !== 0) return false;
-  let head;
-  try { head = atob(b64.slice(0, 24)); } catch { return false; }
-  if ((b64.length * 3) / 4 > 300 * 1024) return false;
-  const bytes = [...head].map((ch) => ch.charCodeAt(0));
-  const starts = (sig, at = 0) => sig.every((b, i) => bytes[at + i] === b);
-  if (type === "png") return starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  if (type === "jpeg") return starts([0xff, 0xd8, 0xff]);
-  return starts([0x52, 0x49, 0x46, 0x46]) && starts([0x57, 0x45, 0x42, 0x50], 8); // RIFF....WEBP
-}
+// Photos: JPEG data URL only, fully parsed and REBUILT by lib/image-sanitize.js
+// (metadata/EXIF/GPS and anything hidden after the image are removed; size and
+// pixel limits enforced). The parsed value is the CLEAN data URL.
+export const photoDataUrlSchema = z.string().max(420_000, "The photo is too large (max 300 KB)")
+  .transform((v, c) => {
+    const clean = sanitizePhotoDataUrl(v);
+    if (!clean) { c.addIssue({ code: "custom", message: "Upload a valid JPG photo (max 300 KB, up to 6000×6000 px)" }); return z.NEVER; }
+    return clean;
+  });
 export const idSchema = z.string().trim().min(1).max(100);
 export const programSchema = z.enum(["Beginner", "Intermediate", "Advanced"]);
 export const paymentMethodSchema = z.enum(["cash", "bkash", "nagad", "rocket", "bank_transfer"]);

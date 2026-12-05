@@ -12,6 +12,12 @@ import { rules, toAsciiDigits } from "@/lib/input-rules";
 const MAX_PHOTO_BYTES = 200 * 1024; // matches the school's own stated limit
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024; // refuse huge files before decoding them
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+// Real file signature (the extension and file.type can be faked).
+async function sniffImage(file) {
+  const b = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const at = (sig, o = 0) => sig.every((x, i) => b[o + i] === x);
+  return at([0xff, 0xd8, 0xff]) || at([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) || (at([0x52, 0x49, 0x46, 0x46]) && at([0x57, 0x45, 0x42, 0x50], 8));
+}
 // Hard input caps (the server enforces its own limits too).
 const MAX_LEN = { presentAddress: 500, permanentAddress: 500, presentSchool: 150, email: 254, gEmail: 254, password: 128, confirmPassword: 128, gPassword: 128,
   mobile: 16, fatherMobile: 16, motherMobile: 16, gPhone: 16, fatherNid: 20, motherNid: 20, birthReg: 20 };
@@ -39,7 +45,9 @@ function compressImage(file, maxBytes) {
       const img = new Image();
       img.onerror = () => reject(new Error("That doesn't look like a valid image"));
       img.onload = () => {
-        let [w, h] = [img.width, img.height];
+        let [w, h] = [img.naturalWidth, img.naturalHeight];
+        // Decompression-bomb guard: don't paint giant images into a canvas.
+        if (!w || !h || w * h > 50_000_000) { reject(new Error("That image is too large in pixels. Use a normal photo.")); return; }
         const maxDim = 900;
         if (w > maxDim || h > maxDim) {
           const scale = maxDim / Math.max(w, h);
@@ -50,6 +58,8 @@ function compressImage(file, maxBytes) {
         const ctx = canvas.getContext("2d");
         ctx.drawImage(img, 0, 0, w, h);
 
+        // Re-encoding through a canvas produces a brand-new JPEG: EXIF/GPS and any
+        // hidden data in the original file are not carried over.
         let quality = 0.9;
         let dataUrl = canvas.toDataURL("image/jpeg", quality);
         const sizeOf = (du) => Math.round((du.length - du.indexOf(",") - 1) * 0.75);
@@ -272,6 +282,7 @@ export default function AdmissionForm({ mode = "public", canLinkGuardian = false
     setPhotoError("");
     if (!PHOTO_TYPES.includes(file.type)) { setPhotoError("Please upload a JPG, PNG or WebP photo"); return; }
     if (file.size > MAX_UPLOAD_BYTES) { setPhotoError("That file is too large (max 15 MB)"); return; }
+    if (!(await sniffImage(file).catch(() => false))) { setPhotoError("That file isn't a real JPG, PNG or WebP image"); return; }
     setCompressing(true);
     try {
       const result = await compressImage(file, MAX_PHOTO_BYTES);

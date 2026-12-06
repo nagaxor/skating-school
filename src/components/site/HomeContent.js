@@ -1,62 +1,122 @@
 "use client";
 
+import { useRef } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/Icons";
-import { RinkLines } from "@/components/Brand";
-import SiteShell, { CtaBand, dark, wrap } from "@/components/SiteShell";
+import SiteShell, { dark, wrap } from "@/components/SiteShell";
 import PortalPreview from "@/components/site/PortalPreview";
-import { STATS } from "@/lib/site-content";
+import { RinkStage } from "@/components/site/landing/RinkStage";
+import { FinishLine, KineticTitle, MagneticWrap, Odometer, ProgramJourney } from "@/components/site/landing/landing";
+import { useRipple } from "@/components/site/landing/ripple";
+import { useStepScroll } from "@/components/site/landing/useStepScroll";
+import { CONTACT, PROGRAMS, STATS } from "@/lib/site-content";
 
+const TITLE = [
+  [{ text: "Where" }, { text: "young" }],
+  [{ text: "champions", className: "text-lime-400" }],
+  [{ text: "learn" }, { text: "to" }],
+  [{ text: "glide.", className: "text-brand-400" }],
+];
+
+// Program accent → card colour + readable chip text (lime is a fill with dark text).
+const ACCENT = {
+  brand: { color: "#2F6BE0", textColor: "#FFFFFF" },
+  lime: { color: "#D4FF24", textColor: "#030407" },
+  white: { color: "#ECEDF1", textColor: "#030407" },
+};
+const JOURNEY = PROGRAMS.map((p) => ({ ...p, ...(ACCENT[p.accent] || ACCENT.brand) }));
+
+const ctaLime = "btn-ripple btn-shine cta-pulse group inline-flex items-center gap-2 bg-lime-400 hover:bg-lime-300 text-ink-950 text-sm sm:text-base font-bold px-5 sm:px-7 py-3.5 rounded-xl shadow-glow-lime active:scale-[0.97] transition";
+const ctaGhost = "btn-ripple inline-flex items-center gap-2 bg-white/[0.06] hover:bg-white/[0.1] ring-1 ring-white/15 text-white text-sm sm:text-base font-semibold px-5 sm:px-7 py-3.5 rounded-xl active:scale-[0.97] transition";
 
 export default function HomeContent() {
+  const heroContentRef = useRef(null);
+  useRipple();
+  useStepScroll();
+
   return (
     <SiteShell>
-      {/* Hero */}
-      <section className="relative overflow-hidden">
-        <div className="absolute inset-0 hairline-grid [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]" />
-        <RinkLines className="absolute inset-0 w-full h-full opacity-90" />
-        <div className="absolute inset-0 grain" />
-        <div className="absolute -top-40 left-1/2 -translate-x-1/2 w-[900px] h-[500px] bg-[radial-gradient(closest-side,rgba(47,107,224,0.28),transparent)]" />
-        <div className="absolute bottom-0 inset-x-0 h-40 bg-gradient-to-b from-transparent to-ink-950" />
-
-        <div className={`relative ${wrap} pt-32 sm:pt-40 pb-20 sm:pb-24 grid lg:grid-cols-[1.1fr_0.9fr] gap-14 2xl:gap-24 items-center`}>
-          <div>
-            <div className="animate-rise inline-flex items-center gap-2 rounded-full bg-white/[0.06] ring-1 ring-white/10 pl-1.5 pr-3.5 py-1.5 text-[12px] font-medium text-ink-200 mb-7">
-              <span className="rounded-full bg-lime-400 text-ink-950 text-[10.5px] font-bold px-2 py-0.5">2026</span>
-              Admissions are open for all ages
-            </div>
-            <h1 className="animate-rise [animation-delay:80ms] font-display text-[2.6rem] leading-[1.04] sm:text-6xl lg:text-[4.4rem] 2xl:text-[5.4rem] font-semibold tracking-[-0.035em] text-balance">
-              Where young champions <span className="text-lime-400">learn to glide.</span>
-            </h1>
-            <p className="animate-rise [animation-delay:160ms] mt-6 text-[17px] sm:text-lg 2xl:text-xl text-ink-300 max-w-xl 2xl:max-w-2xl leading-relaxed">
-              Bangladesh&apos;s leading roller skating school. Professional coaching for ages 3 and up, across Dhaka&apos;s top skating venues.
-            </p>
-            <div className="animate-rise [animation-delay:240ms] mt-9 flex flex-wrap gap-3">
-              <Link href="/admission" className={dark.ctaLime}>Start admission <Icon.ArrowRight width={16} height={16} className="transition-transform group-hover:translate-x-0.5" /></Link>
-              <Link href="/programs" className={dark.ctaGhost}>Explore programs</Link>
-            </div>
-            <div className="animate-rise [animation-delay:320ms] mt-10 flex flex-wrap items-center gap-x-6 gap-y-3 text-[13px] text-ink-400">
-              {["Ages 3 and up", "Safety-first coaching", "4 branches in Dhaka"].map((t) => (
-                <span key={t} className="inline-flex items-center gap-2"><Icon.Check width={14} height={14} className="text-lime-400" />{t}</span>
-              ))}
-            </div>
+      {/* Hero: the rink canvas and the skater sit behind the copy */}
+      <section className="hero relative min-h-[100svh] flex items-start lg:items-center overflow-clip pt-24 sm:pt-28 pb-[calc(27svh+96px)] lg:pb-24">
+        <RinkStage contentRef={heroContentRef} />
+        <div ref={heroContentRef} className={`${wrap} relative z-10 pointer-events-none [&_a]:pointer-events-auto [&_.hx-char]:pointer-events-auto`}>
+          <div className="hx-rise inline-flex items-center gap-2 rounded-full bg-lime-400/10 ring-1 ring-lime-400/25 px-4 py-1.5 text-lime-400 text-xs font-semibold tracking-wide mb-6">
+            <span className="w-1.5 h-1.5 rounded-full bg-lime-400 animate-pulse" />
+            ADMISSIONS OPEN {new Date().getFullYear()}
           </div>
-          <div className="animate-rise [animation-delay:200ms] hidden md:block"><PortalPreview /></div>
-        </div>
-
-        <div className={`relative ${wrap} pb-12`}>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-px rounded-2xl overflow-hidden ring-1 ring-white/[0.08] bg-white/[0.08]">
-            {STATS.map((s) => (
-              <div key={s.lbl} className="px-6 py-6 sm:py-7 bg-ink-950/95">
-                <div className="font-display text-3xl sm:text-4xl font-semibold tracking-tight tabular">{s.val}</div>
-                <div className="text-[13px] text-ink-400 mt-1">{s.lbl}</div>
-              </div>
+          <KineticTitle lines={TITLE} className="hx-title mb-6" />
+          <p className="hx-rise text-base sm:text-lg text-ink-300 max-w-lg leading-relaxed mb-7 sm:mb-9" style={{ "--d": "650ms" }}>
+            Bangladesh&apos;s leading roller skating school. Professional coaching for ages 3 and up, across Dhaka&apos;s top skating venues.
+          </p>
+          <div className="hx-rise flex gap-2.5 sm:gap-3 flex-wrap" style={{ "--d": "780ms" }}>
+            <MagneticWrap>
+              <Link href="/admission" className={ctaLime}>Start admission <Icon.ArrowRight width={16} height={16} className="transition-transform group-hover:translate-x-0.5" /></Link>
+            </MagneticWrap>
+            <MagneticWrap>
+              <a href="#programs" className={ctaGhost}>Explore programs</a>
+            </MagneticWrap>
+          </div>
+          <div className="hx-rise mt-7 flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px] text-ink-400" style={{ "--d": "900ms" }}>
+            {["Ages 3 and up", "Safety-first coaching", "4 branches in Dhaka"].map((t) => (
+              <span key={t} className="inline-flex items-center gap-2"><Icon.Check width={14} height={14} className="text-lime-400" />{t}</span>
             ))}
           </div>
         </div>
       </section>
 
-      <CtaBand />
+      {/* Programs: on large screens the skater rides through each level as you scroll */}
+      <ProgramJourney
+        programs={JOURNEY}
+        intro={
+          <div className="max-w-xl">
+            <p className={dark.eyebrow}>Programs</p>
+            <h2 className="text-4xl lg:text-7xl font-black italic uppercase tracking-tight leading-[1.02] mt-3 mb-4">Training programs</h2>
+            <p className="text-ink-300 leading-relaxed">Structured 4-month courses for every level, with safety training, gear guidance and a pathway to competition.</p>
+            <Link href="/programs" className="mt-6 inline-flex items-center gap-1.5 text-[14px] font-semibold text-lime-400 hover:text-lime-300 pointer-events-auto">
+              Compare all programs <Icon.ArrowRight width={15} height={15} />
+            </Link>
+          </div>
+        }
+      />
+
+      {/* Parent portal */}
+      {/* Fills the screen between the header and the phone Apply bar, so the next section never peeks in */}
+      <section data-step className="relative py-5 sm:py-16 lg:py-10 min-h-[calc(100svh-64px-64px)] sm:min-h-[calc(100svh-72px-64px)] lg:min-h-[calc(100svh-73px)] flex flex-col justify-center">
+        <div className={`${wrap} w-full grid lg:grid-cols-[1fr_0.9fr] gap-5 sm:gap-8 lg:gap-14 items-center`}>
+          <div className="max-w-xl">
+            <p className={dark.eyebrow}>Parent portal</p>
+            <h2 className="text-[1.7rem] sm:text-5xl font-black italic uppercase tracking-tight leading-[1.04] mt-2 sm:mt-3">Follow every lap from your phone</h2>
+            <p className="text-[15px] sm:text-base text-ink-300 leading-relaxed mt-2.5 sm:mt-4">Attendance with check-in time, next class, fee balance and digital receipts for each child, in one secure account.</p>
+            <div className="mt-4 sm:mt-6 flex flex-wrap items-center gap-x-2 gap-y-2.5 sm:gap-2.5">
+              <Link href="/login" className={`${ctaGhost} max-sm:px-4 max-sm:py-3`}><Icon.Lock width={15} height={15} className="text-brand-400" /> Portal sign in</Link>
+              <Link href="/why-us" className="inline-flex items-center gap-1.5 px-1 sm:px-2 py-3 sm:py-3.5 text-[13px] sm:text-[14px] font-semibold text-ink-300 hover:text-white">Why families choose us <Icon.ArrowRight width={15} height={15} /></Link>
+            </div>
+          </div>
+          <div className="max-w-xl w-full lg:justify-self-end"><PortalPreview /></div>
+        </div>
+        {/* At a glance: school summary figures */}
+        <div className={`${wrap} w-full mt-4 sm:mt-8 lg:mt-10`}>
+          <div className="grid grid-cols-4 rounded-2xl bg-white/[0.03] ring-1 ring-white/10 divide-x divide-white/10">
+            {STATS.map((s, i) => <Odometer key={s.lbl} value={s.val} label={s.lbl} delay={i * 120} />)}
+          </div>
+        </div>
+      </section>
+
+      {/* Finish line CTA */}
+      <FinishLine>
+        <h2 className="finish-title mb-5">Ready to start skating?</h2>
+        <div className="finish-sub">
+          <p className="text-ink-300 mb-6 sm:mb-8">Admission is open for all ages. It takes about five minutes.</p>
+          <div className="flex gap-2.5 sm:gap-3 justify-center flex-wrap [&_a]:max-sm:px-4">
+            <MagneticWrap>
+              <Link href="/admission" className={ctaLime}>Apply for admission <Icon.ArrowRight width={16} height={16} /></Link>
+            </MagneticWrap>
+            <MagneticWrap>
+              <a href={CONTACT.whatsapp} target="_blank" rel="noopener noreferrer" className={ctaGhost}><Icon.MessageCircle width={16} height={16} className="text-lime-400" /> <span><span className="max-sm:hidden">Chat on </span>WhatsApp</span></a>
+            </MagneticWrap>
+          </div>
+        </div>
+      </FinishLine>
     </SiteShell>
   );
 }

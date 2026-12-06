@@ -9,6 +9,7 @@ import { usePathname } from "next/navigation";
 import { Icon } from "@/components/Icons";
 import { Logo, RinkLines } from "@/components/Brand";
 import { CONTACT, NAV } from "@/lib/site-content";
+import { ScrollRider } from "@/components/site/landing/landing";
 
 // ONE container for every public page, so all edges line up and wide
 // screens are used well (1560px cap; side padding grows with the screen).
@@ -26,7 +27,8 @@ export const dark = {
 
 export default function SiteShell({ children }) {
   return (
-    <main className="min-h-screen bg-ink-950 text-white overflow-x-hidden">
+    // overflow-x-clip, not -hidden: a scroll container here would break the sticky programs section.
+    <main className="min-h-screen bg-ink-950 text-white overflow-x-clip">
       <SiteNav />
       {children}
       <Pager />
@@ -38,18 +40,11 @@ export default function SiteShell({ children }) {
 
 function SiteNav() {
   const pathname = usePathname();
-  const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 12);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
   useEffect(() => setOpen(false), [pathname]);
 
   return (
-    <nav className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ${scrolled || open ? "bg-ink-950/85 backdrop-blur-xl border-b border-white/[0.06]" : "bg-transparent"}`}>
+    <nav data-site-nav className="fixed top-0 inset-x-0 z-50 bg-ink-950/85 backdrop-blur-xl border-b border-white/[0.06]">
       <div className={`${wrap} h-16 sm:h-[72px] flex items-center justify-between gap-4`}>
         <Link href="/" aria-label="Online Skating School home"><Logo size={34} /></Link>
         <div className="hidden lg:flex items-center gap-0.5 text-[13.5px] font-medium">
@@ -66,7 +61,7 @@ function SiteNav() {
         </div>
         <div className="flex items-center gap-2">
           <Link href="/login" className="hidden sm:inline-flex text-[13.5px] font-semibold text-ink-200 hover:text-white px-3.5 py-2 rounded-lg hover:bg-white/5 transition">Sign in</Link>
-          <Link href="/admission" className="hidden sm:inline-flex items-center gap-1.5 text-[13.5px] font-semibold bg-lime-400 text-ink-950 px-4 py-2 rounded-lg hover:bg-lime-300 transition">
+          <Link href="/admission" className="btn-shine hidden sm:inline-flex items-center gap-1.5 text-[13.5px] font-bold bg-lime-400 text-ink-950 px-4 py-2 rounded-lg hover:bg-lime-300 hover:shadow-glow-lime transition">
             Apply now <Icon.ArrowRight width={14} height={14} />
           </Link>
           <button onClick={() => setOpen((o) => !o)} className="lg:hidden w-10 h-10 rounded-xl flex items-center justify-center text-ink-200 hover:bg-white/5" aria-label="Menu" aria-expanded={open}>
@@ -83,6 +78,7 @@ function SiteNav() {
           ))}
         </div>
       )}
+      <ScrollRider />
     </nav>
   );
 }
@@ -145,14 +141,15 @@ export function CtaBand({ title = "Ready to start skating?", text = "Admission i
 function Pager() {
   const pathname = usePathname();
   const i = NAV.findIndex((n) => n.href === pathname);
-  if (i === -1) return null;
+  // Home skips it: its finish screen and the footer (which links every page) share one screen.
+  if (i <= 0) return null;
   const prev = NAV[i - 1];
   const next = NAV[i + 1];
   return (
     // One slim strip: previous on the left, next (or the admission form) on the right.
-    <nav aria-label="Page navigation" className="pb-8">
+    <nav aria-label="Page navigation" className="pb-4 sm:pb-8">
       <div className={wrap}>
-        <div className="flex items-center justify-between gap-3 rounded-2xl ring-1 ring-white/[0.08] bg-white/[0.02] p-2">
+        <div className="flex items-center justify-between gap-3 rounded-2xl ring-1 ring-white/[0.08] bg-white/[0.02] p-1.5 sm:p-2">
           {prev ? (
             <Link href={prev.href} className="group flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-white/[0.05] transition min-w-0">
               <Icon.ArrowLeft width={16} height={16} className="text-ink-400 flex-shrink-0 transition-transform group-hover:-translate-x-0.5" />
@@ -175,20 +172,25 @@ function Pager() {
   );
 }
 
-const footHead = "text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-400 mb-4";
+const footHead = "text-[12px] font-black italic uppercase tracking-[0.12em] text-white mb-2.5 sm:mb-4";
 const footIcon = "w-7 h-7 rounded-lg bg-white/[0.05] ring-1 ring-white/[0.08] flex items-center justify-center flex-shrink-0 text-ink-400 group-hover:bg-lime-400 group-hover:text-ink-950 group-hover:ring-lime-400 transition";
 
 function SiteFooter() {
   return (
-    <footer className="border-t border-white/[0.06] pt-10 pb-24 lg:pb-8">
-      <div className={`${wrap} grid gap-8 sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr_1.1fr] lg:gap-10`}>
+    <footer className="relative pt-6 sm:pt-10 pb-24 lg:pb-8 bg-[radial-gradient(60%_80%_at_0%_0%,rgba(21,88,201,0.12),transparent_70%)]">
+      <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-lime-400 via-brand-500 to-transparent" aria-hidden="true" />
+      <div className={`${wrap} grid gap-5 sm:gap-8 sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr_1.1fr] lg:gap-10`}>
         {/* Brand */}
         <div className="max-w-sm">
-          <Logo size={34} />
-          <p className="text-[14px] text-ink-400 leading-relaxed mt-4">Professional roller skating coaching since 2020.</p>
-          <div className="mt-4 flex flex-wrap gap-1.5">
+          {/* Phones: logo and slogan share one line */}
+          <div className="flex items-center justify-between gap-3 sm:block">
+            <Logo size={34} />
+            <p className="sm:mt-4 text-xl sm:text-2xl font-black italic uppercase tracking-tight leading-none whitespace-nowrap">Roll with <span className="text-lime-400">us.</span></p>
+          </div>
+          <p className="hidden sm:block text-[14px] text-ink-400 leading-relaxed mt-2">Professional roller skating coaching since 2020.</p>
+          <div className="mt-3 sm:mt-4 flex flex-wrap gap-1.5">
             {["Uttara", "Bashundhara", "Aftab Nagar", "Gulshan"].map((b) => (
-              <Link key={b} href="/branches" className="inline-flex items-center gap-1 text-[12px] font-medium text-ink-300 rounded-full ring-1 ring-white/10 px-2.5 py-1 hover:ring-lime-400/50 hover:text-lime-400 transition">
+              <Link key={b} href="/branches" className="inline-flex items-center gap-1 text-[11.5px] sm:text-[12px] font-medium text-ink-300 rounded-full ring-1 ring-white/10 px-2 sm:px-2.5 py-0.5 sm:py-1 hover:ring-lime-400/50 hover:text-lime-400 transition">
                 <Icon.MapPin width={11} height={11} /> {b}
               </Link>
             ))}
@@ -198,7 +200,7 @@ function SiteFooter() {
         {/* Explore: site pages in two columns */}
         <div>
           <h5 className={footHead}>Explore</h5>
-          <ul className="grid grid-cols-2 gap-x-6 gap-y-2.5 text-[14px]">
+          <ul className="grid grid-cols-3 sm:grid-cols-2 gap-x-4 sm:gap-x-6 gap-y-2 sm:gap-y-2.5 text-[14px]">
             {NAV.map((n) => (
               <li key={n.href}>
                 <Link href={n.href} className="group inline-flex items-center gap-1.5 text-ink-300 hover:text-white transition-colors">
@@ -209,8 +211,8 @@ function SiteFooter() {
           </ul>
         </div>
 
-        {/* Get started: actions */}
-        <div>
+        {/* Get started: actions (phones already have the Apply bar and the menu's Sign in) */}
+        <div className="hidden sm:block">
           <h5 className={footHead}>Get started</h5>
           <div className="flex flex-col gap-2">
             <Link href="/admission" className="group flex items-center justify-between gap-3 rounded-xl bg-lime-400 text-ink-950 px-3.5 py-2.5 text-[14px] font-semibold hover:bg-lime-300 transition">
@@ -226,15 +228,15 @@ function SiteFooter() {
 
         {/* Contact */}
         <div>
-          <h5 className={footHead}>Contact</h5>
-          <div className="flex flex-col gap-2.5 text-[14px] text-ink-300">
+          <h5 className={`${footHead} hidden sm:block`}>Contact</h5>
+          <div className="flex flex-wrap gap-x-5 gap-y-2 sm:flex-col sm:gap-2.5 text-[14px] text-ink-300">
             <a href={CONTACT.phoneHref} className="group inline-flex items-center gap-2.5 hover:text-white"><span className={footIcon}><Icon.Phone width={13} height={13} /></span>{CONTACT.phone}</a>
             <a href={`mailto:${CONTACT.email}`} className="group inline-flex items-center gap-2.5 hover:text-white break-all"><span className={footIcon}><Icon.Mail width={13} height={13} /></span>{CONTACT.email}</a>
-            <a href={CONTACT.whatsapp} target="_blank" rel="noopener noreferrer" className="group inline-flex items-center gap-2.5 hover:text-white"><span className={footIcon}><Icon.MessageCircle width={13} height={13} /></span>WhatsApp chat</a>
+            <a href={CONTACT.whatsapp} target="_blank" rel="noopener noreferrer" className="group hidden sm:inline-flex items-center gap-2.5 hover:text-white"><span className={footIcon}><Icon.MessageCircle width={13} height={13} /></span>WhatsApp chat</a>
           </div>
         </div>
       </div>
-      <div className={`${wrap} mt-8`}><div className="pt-6 border-t border-white/[0.06] flex flex-wrap justify-between gap-3 text-[12.5px] text-ink-400">
+      <div className={`${wrap} mt-5 sm:mt-8`}><div className="pt-4 sm:pt-6 border-t border-white/[0.06] flex flex-wrap justify-between gap-x-3 gap-y-1.5 text-[12.5px] text-ink-400">
         <span>© 2020–{new Date().getFullYear()} Online Skating School. All rights reserved.</span>
         <a href="https://github.com/nagaxor" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-lime-400 transition-colors">
           Developed by <span className="font-semibold text-white">nagaxor</span> <Icon.ArrowUpRight width={12} height={12} />
@@ -246,7 +248,7 @@ function SiteFooter() {
 
 function MobileCta() {
   return (
-    <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-ink-950/90 backdrop-blur-xl border-t border-white/10 px-4 py-3 flex items-center gap-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+    <div data-bottom-bar className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-ink-950/90 backdrop-blur-xl border-t border-white/10 px-4 py-3 flex items-center gap-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
       <a href={CONTACT.whatsapp} target="_blank" rel="noopener noreferrer" className="w-12 h-12 flex-shrink-0 rounded-xl bg-white/[0.06] ring-1 ring-white/10 flex items-center justify-center text-lime-400" aria-label="Chat on WhatsApp">
         <Icon.MessageCircle width={19} height={19} />
       </a>

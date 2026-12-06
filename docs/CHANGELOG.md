@@ -1,5 +1,81 @@
 # Changelog (newest first; one entry per change)
 
+- **2026-12-06** — Login skater now ends facing the visitor: after the squat it turns edge-on and a new front view (`SkaterFront.js`)
+  drops onto the floor, legs stretched out in a V, hands propped (dust; idle breathing, head tilt, blink, skate wiggle). Its skates
+  are the side skate's own shapes (`SKATE`/`FRAME`, now exported by `Skater.js`) mapped to a 3/4 view. `.ls-box` re-centred on it.
+- **2026-12-06** — Login showcase text removed; clicking Sign in hands the navbar rider over (`oss-rider` in sessionStorage) to
+  `LoginSkater`, which skates in from that spot (perspective growth), glides, squats and plops down to sit (dust; idle breathing/look/blink).
+  Direct visit: rolls in from the left; reduced motion: already seated. "Welcome back" is now the h1; ProgramJourney rAF stops once unmounted.
+- **2026-12-06** — Hero skater: slim child's arms (no muscle lines, smaller relaxed hand, narrower sleeve, lighter arm outline);
+  truss frame replaced by a real-looking one (`FRAME`: silver plate with a boss and axle bolt on each wheel, arches between);
+  wheels r 2.3 → 2.15, floor line unchanged. Before this: ankle rivet removed, knee guards added (pad + white cap + straps).
+- **2026-12-06** — Hero skater redrawn as an inline skater in a comic style (owner's reference): thick dark outlines, t-shirt with
+  white trims, bare arms, leggings, spiky hair (no helmet/pads); inline skates with a hinged cuff on an ankle rivet (shin space),
+  liner, strap + buckle, shell, truss frame and 4 wheels. Same rig, classes and poses; scarf removed. Legs/torso/head draw
+  fill → shading → outline so joints show no inner lines; the shirt hem is repeated over the near thigh.
+- **2026-12-06** — Hero skater: red brake removed (plate back to its original length).
+- **2026-12-06** — Hero skater: red stopper moved from the toe to the heel (`.sp-brake`, behind the back wheel; plate extended).
+- **2026-12-06** — Hero skater boot made front-heavy so toe and heel read differently: long sloping toe past the front wheel with a
+  dark rubber bumper and instep laces, slim upright heel cap, longer sole/plate, toe stop moved ahead of the front wheel.
+- **2026-12-06** — Hero skater boot is one piece again (foot + upper pre-rotated 48°, the average ankle bend, drawn twice so no
+  seam shows); a flared pant hem in shin space covers the collar, so the leg reads as pants over a boot, not a stump on a slab.
+- **2026-12-06** — Hero skater boot redesigned: tapered ankle part (shin space) with padded collar, tongue, laces and a swoosh;
+  foot part with toe box + rubber cap, cobalt heel counter, thick sole, metal plate with trucks, toe stop; wheels with dark hubs.
+- **2026-12-06** — Hero skater boot split in two: the ankle cuff is drawn in shin space (follows the leg, same width), the foot
+  part (~12 units, low shoe + plate + wheels r 2.9) in skate space, so the leg no longer looks like it pops out of the boot.
+- **2026-12-06** — Hero skater: boot resized to the foot (~13 units heel-to-toe, was ~20; hugs the ankle, adds tongue and heel
+  counter), smaller wheels (r 2.9) with the bottom still on the rig floor line.
+- **2026-12-06** — Hero skater redrawn more realistically on the same rig (joints, classes and poses unchanged): tapered limbs with
+  muscle shapes and shading, jacket, face profile with brown skin, vented helmet, gloves/pads/wrist guards, high-top quad skates with
+  laces, plate and toe stop, fabric scarf. Paint lives in `.sp-*` classes (never animated).
+- **2026-12-06** — Hero ribbons follow the skater during the intro (read the live CSS transform), so they no longer appear ahead of it
+  at its final spot right after a reload.
+- **2026-12-06** — Hero flip: fixed the fake second backflip after the intro landing (keyframes went -360° → +3°, now stay near -360°);
+  intro arc ~30% higher (peak ~25svh), tap/auto jump higher (0.34·h, 1.15 s).
+- **2026-12-06** — Intro flip: bigger arc (longer flight, same ~19svh height on phone and PC via `max(%, svh)`; `--fx` scales the
+  path on phones), natural tuck (knees bent, not folded), stride resumes right after the landing squash (no ~0.5 s frozen pose).
+
+- **2026-12-06** — Skater flips: the stride stops in the air. RinkStage sets `data-pose` (crouch / air tuck / land) on `.hero-figure`, driven by
+  the intro CSS animation's own clock (no drift after hydration) and by tap/auto backflips; poses in landing.css. No wheel sparks during the intro.
+
+- **2026-12-06** — Hero intro flip made natural: lean while rolling in, crouch wind-up, push-off stretch, gravity-parabola arc,
+  spin about the hips (faster when tucked, lands spotted), slow motion at the top, knee-absorb landing; 3.6 s, title at 2.75 s.
+
+- **2026-12-06** — Home hero intro: the skater rolls in from the left, does a full 360° flip in the air with slow motion at the top
+  (`@keyframes skaterIn`, 3.4 s), then rolls to its spot on the right; title/text wait for it (`--intro-d: 2.5s`), backflip hint and first
+  auto-jump come after the intro. Reduced motion skips it.
+
+- **2026-12-06** — Home (all sizes): no Previous/Next pager strip, so the finish screen and the footer are one step on PC too; finish padding
+  `sm:py-14`. Fixed double space in "Chat on WhatsApp". Login page is always dark (lime Sign in), lock-attempts note removed.
+
+- **2026-12-06** — Phones: home "Ready to start" + footer are one screen. Footer compact below `sm` (logo+slogan one line, small branch chips,
+  3-column links, phone+email row; Get started / WhatsApp line / tagline / Contact heading hidden there); home pager hidden on phones;
+  FinishLine sizes itself so finish+footer fill a screen (no sliver of the section above). Step scroll merges steps < 48px apart.
+
+- **2026-12-06** — Home Parent portal fills the whole screen on phones/tablets too (header to Apply bar, content centred), so the
+  "Ready to start skating?" section no longer peeks in below it.
+
+- **2026-12-06** — Home Parent portal on phones fits one screen (with the stats): tighter spacing, links on one row, stats in a single
+  compact row of 4, PortalPreview tighter below `sm` (its small header row hidden there). Very short phones (e.g. 375×667) still take 2 steps.
+
+- **2026-12-06** — Home on phones/tablets now gets the same interactive view as desktop: the programs ride (one card per screen, above the
+  fixed Apply bar) and step scrolling by swipe (up/down; sideways inside the ride). Active on any screen ≥500px tall with motion allowed;
+  header tagged `data-site-nav`, phone Apply bar `data-bottom-bar`; tall sections step a screen at a time without skipping content.
+
+- **2026-12-06** — Home: removed the separate skill-bands + stats screen (`SpeedBands` deleted); the odometer stats summary now sits as a row
+  under the Parent portal section. Steps: hero → programs intro → each card → parent portal (+ stats) → finish → footer.
+
+- **2026-12-06** — Home step scrolling (`site/landing/useStepScroll.js`, desktop ≥1024px with motion only): one wheel flick / arrow / PageDown / Space = one step:
+  hero → bands+stats → programs intro → each card → parent portal → finish → footer; sections land under the header. Mark sections with `data-step`.
+  On lg the stats and parent-portal sections are at least one screen tall (stats figures enlarged) so no neighbouring section peeks in.
+
+- **2026-12-06** — Home programs ride: frame-rate independent easing, 400vh scroll room, snaps to the nearest card when scrolling pauses
+  (not at the section edges), active program label highlighted lime, labels clickable to jump to a card.
+  Also settles when entering/leaving: never stops with the rink half on screen (back to the last card or forward to the next section, below the header).
+
+- **2026-12-06** — Public home rebuilt in a kinetic landing style (rink canvas + animated skater, kinetic title, speed bands, odometer stats,
+  scroll-ridden programs with fees, finish-line CTA) in Midnight/Cobalt/Lime; nav always dark with ScrollRider, footer restyled.
+  New `src/components/site/landing/*` + `src/app/landing.css`; `<main>` uses overflow-x-clip (sticky pin).
 - **2026-12-06** — README rewritten as a visual guide: 11 real screenshots in `docs/screenshots/` (desktop + phone, dark, sample local data),
   features, role table, how-to per role, phone install, local setup (uv/pgserver), deploy, security summary.
 

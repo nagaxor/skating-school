@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
 import { api } from "@/lib/api";
 import { Icon } from "@/components/Icons";
@@ -15,13 +16,23 @@ export default function GuardiansPage() {
   const [guardians, setGuardians] = useState(null);
   const [students, setStudents] = useState([]);
   const [search, setSearch] = useState("");
-  const [modal, setModal] = useState(null); // {type:"add"} | {type:"link", g} | {type:"reset", g}
+  const [modal, setModal] = useState(null); // {type:"add"} | {type:"link", g} | {type:"reset", g} | {type:"review", r}
   const [confirm, setConfirm] = useState(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
+  const [requests, setRequests] = useState({ pending: [], recent: [] });
+  const [clubs, setClubs] = useState([]);
 
-  const load = useCallback(() => api("/api/guardians").then(setGuardians).catch((e) => setToast({ message: e.message, tone: "red" })), []);
-  useEffect(() => { if (can(user.role, "guardians.manage")) { load(); api("/api/students").then(setStudents).catch(() => {}); } }, [load, user.role]);
+  const load = useCallback(() => {
+    api("/api/child-requests/review").then(setRequests).catch(() => {});
+    return api("/api/guardians").then(setGuardians).catch((e) => setToast({ message: e.message, tone: "red" }));
+  }, []);
+  const loadStudents = useCallback(() => api("/api/students").then(setStudents).catch(() => {}), []);
+  useEffect(() => {
+    if (!can(user.role, "guardians.manage")) return;
+    load(); loadStudents();
+    api("/api/clubs").then(setClubs).catch(() => {});
+  }, [load, loadStudents, user.role]);
   const notify = (message, tone = "emerald") => setToast({ message, tone });
 
   const filtered = useMemo(() => {
@@ -71,6 +82,8 @@ export default function GuardiansPage() {
         <StatCard icon={Icon.AlertTriangle} label="Not linked" value={students.filter((s) => !linkedIds.has(s.id)).length} hint="students without a guardian" tone="gold" />
       </div>
 
+      <RequestsPanel requests={requests} onReview={(r) => setModal({ type: "review", r })} />
+
       <div className={cx.card}>
         <div className="p-3 sm:p-4 border-b border-ink-100 dark:border-white/[0.06]">
           <SearchInput value={search} onChange={setSearch} placeholder="Search guardian, email, phone or child…" />
@@ -100,6 +113,9 @@ export default function GuardiansPage() {
                     </span>
                   ))}
                   <button onClick={() => setModal({ type: "link", g })} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12.5px] font-semibold text-brand-700 dark:text-brand-300 ring-1 ring-dashed ring-brand-500/40 hover:bg-brand-500/10"><Icon.Plus width={12} height={12} /> Link child</button>
+                  {g.status === "active" && (
+                    <Link href={`/dashboard/admissions/new?guardian=${encodeURIComponent(g.userId)}`} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12.5px] font-semibold text-ink-600 dark:text-ink-300 ring-1 ring-ink-900/10 dark:ring-white/10 hover:bg-ink-50 dark:hover:bg-white/[0.05]"><Icon.FileText width={12} height={12} /> New admission</Link>
+                  )}
                 </div>
                 <div className="flex items-center gap-0.5 -ml-2 lg:ml-0">
                   <button onClick={() => setModal({ type: "reset", g })} className={cx.btnGhost}><Icon.Key width={14} height={14} /> Password</button>
@@ -114,10 +130,150 @@ export default function GuardiansPage() {
 
       {modal?.type === "add" && <GuardianModal students={students} onClose={() => setModal(null)} onSaved={(n) => { setModal(null); notify(`${n} can now sign in to the guardian portal`); load(); }} />}
       {modal?.type === "link" && <LinkModal guardian={modal.g} students={students} onClose={() => setModal(null)} onSaved={() => { setModal(null); notify("Child linked"); load(); }} />}
+      {modal?.type === "review" && <ReviewModal request={modal.r} clubs={clubs} onClose={() => setModal(null)} onDone={(msg) => { setModal(null); notify(msg); load(); loadStudents(); }} />}
       {modal?.type === "reset" && <ResetPasswordModal person={{ userId: modal.g.userId, name: modal.g.name }} onClose={() => setModal(null)} onDone={() => { setModal(null); notify(`Temporary password set for ${modal.g.name}`); }} />}
       <ConfirmDialog open={!!confirm} title={confirm?.title} message={confirm?.message} confirmLabel={confirm?.label} tone={confirm?.tone} busy={busy} onConfirm={runConfirm} onCancel={() => setConfirm(null)} />
       <Toast message={toast?.message} tone={toast?.tone} onClose={() => setToast(null)} />
     </div>
+  );
+}
+
+const STATUS = { pending: ["Waiting", "amber"], approved: ["Approved", "emerald"], rejected: ["Rejected", "red"] };
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const shortDate = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "—");
+const cap = (s) => (s ? s[0] + s.slice(1).toLowerCase() : "—");
+
+// Guardians asking (from their portal) to add another child. Nothing is created until an admin approves.
+function RequestsPanel({ requests, onReview }) {
+  const { pending, recent } = requests;
+  if (!pending.length && !recent.length) return null;
+  return (
+    <div className={cx.card}>
+      <div className="px-4 sm:px-5 py-3.5 flex items-center gap-2 border-b border-ink-100 dark:border-white/[0.06]">
+        <Icon.Inbox width={16} height={16} className="text-ink-400" />
+        <h3 className="font-semibold text-ink-900 dark:text-white">Requests to add a child</h3>
+        {pending.length > 0 && <Badge tone="amber" dot>{pending.length} waiting</Badge>}
+      </div>
+      {pending.length === 0 ? (
+        <p className="px-4 sm:px-5 py-4 text-sm text-ink-500">Nothing waiting for review.</p>
+      ) : (
+        <ul className="divide-y divide-ink-100 dark:divide-white/[0.05]">
+          {pending.map((r) => (
+            <li key={r.id} className="px-4 sm:px-5 py-3 flex items-center gap-3">
+              <Avatar name={r.name} size={36} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-semibold text-ink-900 dark:text-white">{r.name}</span>
+                  {r.duplicate && <Badge tone="red">Already a student?</Badge>}
+                  {!r.guardian.active && <Badge>Guardian inactive</Badge>}
+                </div>
+                <div className="text-xs text-ink-500 truncate">{r.guardian.name} ({r.relation}) · {r.club?.name || "No branch"} · sent {shortDate(r.createdAt)}</div>
+              </div>
+              <button onClick={() => onReview(r)} className={cx.btnPrimary}>Review</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {recent.length > 0 && (
+        <details className="border-t border-ink-100 dark:border-white/[0.06]">
+          <summary className="px-4 sm:px-5 py-3 text-[12.5px] font-semibold text-ink-500 cursor-pointer select-none">Recently reviewed ({recent.length})</summary>
+          <ul className="pb-2">
+            {recent.map((r) => (
+              <li key={r.id} className="px-4 sm:px-5 py-1.5 flex items-center gap-2 text-[13px] min-w-0">
+                <Badge tone={STATUS[r.status][1]}>{STATUS[r.status][0]}</Badge>
+                <span className="font-medium text-ink-800 dark:text-ink-100 truncate">{r.name}</span>
+                <span className="text-ink-500 truncate">for {r.guardian.name} · by {r.decidedBy || "—"} · {shortDate(r.decidedAt)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function ReviewModal({ request: r, clubs, onClose, onDone }) {
+  const d = r.data || {};
+  const [clubId, setClubId] = useState(clubs.some((c) => c.id === r.club?.id) ? r.club.id : "");
+  const [program, setProgram] = useState(d.program || "Beginner");
+  const [rejecting, setRejecting] = useState(false);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const blocked = !!r.duplicate || !r.guardian.active;
+
+  const decide = async (body, message) => {
+    setError(""); setBusy(true);
+    try {
+      await api("/api/child-requests/review", { method: "PATCH", body: JSON.stringify({ id: r.id, ...body }) });
+      onDone(message);
+    } catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
+  const dob = d.dob ? `${Number(d.dob.day)} ${MONTH_NAMES[Number(d.dob.month) - 1]} ${d.dob.year}` : "—";
+  const sections = [
+    ["Child", [["Date of birth", dob], ["Gender", cap(d.gender)], ["Blood group", d.bloodGroup], ["Birth reg. no.", d.birthReg], ["Religion", cap(d.religion)], ["Shift", cap(d.shift)], ["School", d.presentSchool], ["Mobile", d.mobile]]],
+    ["Address", [["Present", d.presentAddress], ["Permanent", d.permanentAddress]]],
+    ...["father", "mother"].map((p) => [cap(p), [["Name", d[`${p}Name`]], ["Mobile", d[`${p}Mobile`]], ["NID", d[`${p}Nid`]], ["Occupation", d[`${p}Occupation`] ? `${d[`${p}Occupation`]} (${d[`${p}OccupationType`]})` : ""]]]),
+  ];
+
+  const footer = rejecting ? (
+    <>
+      <button onClick={() => setRejecting(false)} className={cx.btnSecondary} disabled={busy}>Back</button>
+      <button onClick={() => decide({ action: "reject", note }, "Request rejected")} className={cx.btnDanger} disabled={busy}>{busy ? "Rejecting…" : "Reject request"}</button>
+    </>
+  ) : (
+    <>
+      <button onClick={() => setRejecting(true)} className={cx.btnSecondary} disabled={busy}>Reject…</button>
+      <button onClick={() => decide({ action: "approve", clubId, program }, `${r.name} was added and linked to ${r.guardian.name}`)} className={cx.btnBrand} disabled={busy || blocked || !clubId}>
+        {busy ? "Adding…" : <><Icon.Check width={15} height={15} /> Approve &amp; add</>}
+      </button>
+    </>
+  );
+
+  return (
+    <ModalShell title={`Add ${r.name}?`} subtitle={`Asked by ${r.guardian.name} (${r.relation}) · ${r.guardian.email}`} onClose={onClose} maxWidth="max-w-2xl" footer={footer}>
+      {error && <div className="bg-red-500/[0.07] ring-1 ring-red-500/20 text-red-700 dark:text-red-300 text-sm px-4 py-3 rounded-xl" role="alert">{error}</div>}
+      {r.duplicate && (
+        <div className="bg-gold-400/15 ring-1 ring-gold-500/25 text-gold-600 dark:text-gold-300 text-sm px-4 py-3 rounded-xl">
+          <span className="font-semibold">{r.duplicate.name}</span> already has this birth registration number. If it&apos;s the same child, use &quot;Link child&quot; on {r.guardian.name}&apos;s card, then reject this request.
+        </div>
+      )}
+      {!r.guardian.active && <div className="bg-gold-400/15 ring-1 ring-gold-500/25 text-gold-600 dark:text-gold-300 text-sm px-4 py-3 rounded-xl">{r.guardian.name}&apos;s account is deactivated. Reactivate it before approving, or reject.</div>}
+      <div className="grid sm:grid-cols-2 gap-x-6 gap-y-4">
+        {sections.map(([title, rows]) => (
+          <div key={title}>
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-400 mb-1.5">{title}</div>
+            <dl className="space-y-1 text-[13px]">
+              {rows.map(([k, v]) => (
+                <div key={k} className="flex gap-2"><dt className="w-28 flex-shrink-0 text-ink-500">{k}</dt><dd className="min-w-0 text-ink-900 dark:text-ink-100 break-words whitespace-pre-line">{v || "—"}</dd></div>
+              ))}
+            </dl>
+          </div>
+        ))}
+      </div>
+      {rejecting ? (
+        <div>
+          <label className={cx.label}>Reason (the guardian sees this)</label>
+          <textarea className={cx.input + " min-h-[80px]"} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Please visit the office with the birth certificate." />
+        </div>
+      ) : (
+        <div className="grid sm:grid-cols-2 gap-3 pt-2 border-t border-ink-100 dark:border-white/[0.06]">
+          <div>
+            <label className={cx.label}>Branch</label>
+            <select className={cx.input} value={clubId} onChange={(e) => setClubId(e.target.value)}>
+              <option value="">Choose a branch…</option>
+              {clubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className={cx.label}>Program</label>
+            <select className={cx.input} value={program} onChange={(e) => setProgram(e.target.value)}>
+              {["Beginner", "Intermediate", "Advanced"].map((p) => <option key={p}>{p}</option>)}
+            </select>
+          </div>
+        </div>
+      )}
+    </ModalShell>
   );
 }
 

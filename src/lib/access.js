@@ -78,7 +78,12 @@ export async function visibleClubIds(ctx) {
 
 export function assertSameOrigin(request) {
   const origin = request.headers.get("origin");
-  if (!origin) return true;
+  // No Origin header: non-browser clients (curl, server-to-server), which carry no victim's cookies.
+  // A browser that omits Origin still sends Sec-Fetch-Site, so a cross-site one is refused here.
+  if (!origin) {
+    const site = request.headers.get("sec-fetch-site");
+    return !site || site === "same-origin" || site === "none";
+  }
 
   let originUrl;
   try { originUrl = new URL(origin); } catch { return false; }

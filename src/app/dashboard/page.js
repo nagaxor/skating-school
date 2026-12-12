@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, Suspense } from "react";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { api } from "@/lib/api";
@@ -78,14 +78,26 @@ function Launcher({ user }) {
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
         {tiles.map((t, i) => (
           <Link key={t.href} href={t.href}
-            className={`relative overflow-hidden rounded-2xl bg-gradient-to-br ${t.tone || TILE_TONES[i % TILE_TONES.length]} ${t.ink ? "text-ink-950" : "text-white"} p-4 h-[112px] flex flex-col justify-between gap-3 shadow-sm active:scale-[0.98] transition-transform`}>
+            className={`relative overflow-hidden rounded-2xl bg-gradient-to-br ${t.tone || TILE_TONES[i % TILE_TONES.length]} ${t.ink ? "text-ink-950" : "text-white"} p-4 h-[112px] flex flex-col justify-between gap-3 shadow-sm select-none touch-manipulation active:scale-[0.96] active:brightness-90 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 dark:focus-visible:ring-offset-ink-950`}>
             <span className={`absolute -top-8 -right-8 w-24 h-24 rounded-full ${t.ink ? "bg-white/25" : "bg-white/10"}`} aria-hidden="true" />
             <span className={`relative w-11 h-11 rounded-xl flex items-center justify-center ${t.ink ? "bg-ink-950/10" : "bg-white/20"}`}><t.icon width={22} height={22} /></span>
             <span className="relative text-[15px] font-semibold leading-tight">{t.label}</span>
+            <TileLoading ink={t.ink} />
           </Link>
         ))}
       </div>
     </div>
+  );
+}
+
+// Shows the tap at once (dimmed tile + spinner) until the next page is ready, so a slow load never looks like a dead tile.
+function TileLoading({ ink }) {
+  const { pending } = useLinkStatus();
+  if (!pending) return null;
+  return (
+    <span className={`absolute inset-0 flex items-start justify-end p-3.5 ${ink ? "bg-white/35" : "bg-black/20"}`} role="status" aria-label="Opening">
+      <span className={`w-5 h-5 rounded-full border-2 animate-spin ${ink ? "border-ink-950/25 border-t-ink-950" : "border-white/35 border-t-white"}`} />
+    </span>
   );
 }
 

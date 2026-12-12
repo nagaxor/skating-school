@@ -40,18 +40,18 @@ export default function WhyContent() {
         </div>
       </Section>
 
-      <Section>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-px rounded-2xl overflow-hidden ring-1 ring-white/[0.08] bg-white/[0.08]">
+      <Section className="!py-6 sm:!py-16">
+        <div className="grid grid-cols-4 gap-px rounded-2xl overflow-hidden ring-1 ring-white/[0.08] bg-white/[0.08]">
           {STATS.map((s) => (
-            <div key={s.lbl} className="px-6 py-7 bg-ink-950">
-              <div className="font-display text-3xl sm:text-4xl font-semibold tracking-tight tabular">{s.val}</div>
-              <div className="text-[13px] text-ink-400 mt-1">{s.lbl}</div>
+            <div key={s.lbl} className="px-1.5 py-3.5 sm:px-6 sm:py-7 bg-ink-950 text-center sm:text-left">
+              <div className="font-display text-[17px] sm:text-4xl font-semibold tracking-tight tabular whitespace-nowrap">{s.val}</div>
+              <div className="text-[9.5px] sm:text-[13px] uppercase sm:normal-case tracking-wide sm:tracking-normal leading-tight text-ink-400 mt-1">{s.lbl}</div>
             </div>
           ))}
         </div>
       </Section>
 
-      <CtaBand />
+      <CtaBand hideMobile />
     </SiteShell>
   );
 }

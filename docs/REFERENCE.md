@@ -33,8 +33,8 @@ src/
     access.js            getAuthContext() (re-loads user from DB each request; DB errors → null → 401),
                          requireContext(roles), assertSameOrigin(request)  ← call on every state-changing route
     db.js                Prisma singleton
-    validation.js        All Zod schemas. passwordSchema = policy for NEW passwords (8+, letter+number);
-                         login uses a loose schema. photoDataUrlSchema = PNG/JPEG/WebP base64 only (no SVG).
+    validation.js        All Zod schemas. passwordSchema = policy for NEW passwords (8+, letter+number, ≤72 bytes for bcrypt);
+                         login uses a loose schema. photoDataUrlSchema = JPEG only, rebuilt (staff admission only).
     security.js          clientIp(request), audit({actorId,action,target,meta,request}) (never throws),
                          LOCKOUT policy (5 failures → 15 min), initialsOf(name)
     rate-limit.js        In-memory bucket limiter (per process!)
@@ -67,17 +67,19 @@ src/
     page.js              Public home (hero, stats, explore cards, admission steps, CTA)
     programs/, why-us/, branches/, how-to-join/, faq/   Separate public pages (server page.js = metadata; content in components/site/*).
                          branches/ reads active clubs from the DB per request (force-dynamic).
-    login/, admission/   Public pages (admission = long public application form, incl. photo data URL)
+    login/, admission/   Public pages (admission = long public application form, NO photo; branch required)
     dashboard/           Authenticated area: activity (admin audit log), attendance, branches (+ branches/[id] full page), children/[id] (guardian),
                          guardians (admin), fees, notices,
                          payment-history ("Fee Tracker"), profile ("Profile & Security"), receipt/[id], reports,
                          schedule, settings, staff, students, students/[id]
     api/<resource>/route.js   admission, attendance, audit, auth(+password, +sessions), clubs, health,
                               instructors, notices, payments, receipts, schedules, settings, staff(+role),
-                              students, users/status, users/password, guardians (admin), my-children (guardian)
+                              students, users/status, users/password, guardians (admin), my-children (guardian),
+                              child-requests (guardian: own add-child requests) + child-requests/review (admin)
 prisma/
   schema.prisma          Models: User(role admin|instructor|student), Instructor, Student, Club, Attendance,
-                         Payment, Schedule, Notice, Setting, AuditLog, GuardianLink (guardian User ↔ Student, many-to-many, relation)
+                         Payment, Schedule, Notice, Setting, AuditLog, GuardianLink (guardian User ↔ Student, many-to-many, relation),
+                         ChildRequest (guardian's "add another child" request: pending | approved | rejected; form in `data` Json)
   migrations/            0001_init, 0002_student_admission_details, 20261114160022_security_hardening, *_guardian_portal
   bootstrap-admin.mjs    Creates/resets one admin from ADMIN_EMAIL/ADMIN_NAME/ADMIN_PASSWORD (≥12 chars)
 scripts/localdb.py       Local isolated Postgres manager (see §4)
@@ -97,7 +99,9 @@ scripts/security-smoke.mjs  E2E security test against the running local app (`np
 - **Deny by default:** an unknown role, unknown permission, or unlisted dashboard path → no access.
 - **Adding a feature:** add a permission to PERMISSIONS → grant it in ROLE_PERMISSIONS → use requirePermission in the route → add the route
   to ROUTE_PERMISSIONS if it's a page → add the endpoint to the ENDPOINTS list in scripts/security-smoke.mjs.
-- Linking a guardian to a child grants data access, so only `guardians.manage` (admin) can do it.
+- Linking a guardian to a child grants data access, so only `guardians.manage` (admin) can do it. A guardian's own
+  "add another child" request (`portal.add_child`) creates nothing until an admin approves it (see 4b).
+- `portal.children` / `portal.add_child` are guardian-only: admins get every permission EXCEPT these (`GUARDIAN_ONLY` in rbac.js).
 
 ### API route pattern (follow this for new routes)
 1. `if (!assertSameOrigin(request)) return json({error:"Invalid origin"},403)` for POST/PUT/PATCH/DELETE
@@ -184,10 +188,22 @@ to reset it, re-run `db:bootstrap-admin` with a new password).
   (Father / Mother / Guardian). The guardian signs in at /login and sees "My Children": per child, today's status
   (in class / absent / not marked yet / no class), this month's attendance, next class, and the outstanding balance.
   `/dashboard/children/[id]` has tabs for Attendance (12 weeks), Balance (month by month), Receipts and Classes. Guardians can also see
-  Fees (their children's receipts), Schedule and Notices (their children's branches) and Profile. Everything is read-only.
+  Fees (their children's receipts), Schedule and Notices (their children's branches) and Profile. Read-only, except add-child requests (below).
 - `/api/my-children` deliberately omits NID / birth-registration numbers.
 - Local sample guardians: `guardian1@local.test` (2 children), `guardian2@local.test` (2), `guardian3@local.test` (1); password `Guardian-pass-1`.
-- Online admission now creates the guardian account automatically (see 4b2). "Enroll another child" from the portal is still in the backlog.
+- Online admission now creates the guardian account automatically (see 4b2).
+- **Add another child (2026-12-13):** portal home "Add another child" → `/dashboard/children/new` (`AdmissionForm mode="guardian"`: no login
+  fields, no photo, relation Father/Mother/Guardian, "Copy from <sibling>" fills address + parents from the guardian's own child).
+  `POST /api/child-requests` stores a **ChildRequest** only: no Student, no GuardianLink, so it grants nothing. guardianId always comes from the
+  session; `childRequestSchema` is `.strict()` (guardianId/status/studentId/email/photo → 400). Caps: 5 pending per guardian (DB), 10 valid
+  submissions/hour (memory). It never says whether a birth-reg number belongs to an existing student (no oracle); the admin sees that flag.
+  Guardians list (`GET`, no NID/birth-reg in the response) and withdraw (`DELETE ?id=`, own + pending only, else 404) their requests.
+- **Review (admin, `guardians.manage`):** Guardians page → "Requests to add a child" → Review (all details, branch + program) → Approve / Reject
+  (reason shown to the guardian). `PATCH /api/child-requests/review` re-validates the stored form, refuses an existing birth-reg (409; use "Link
+  child") or a deactivated guardian (409), then `createAdmission(..., { onCreated })` creates the student + link AND flips the request
+  `pending → approved` in ONE transaction (`updateMany where status=pending`), so a double approval creates one student and the other gets 409.
+- **Admin adds directly:** Guardians page → a guardian's "New admission" → `/dashboard/admissions/new?guardian=<id>` (staff form with
+  "Link existing guardian" pre-selected; the server re-checks the guardian). "Link child" still links an existing student.
 
 ## 4b2. Admissions, QR cards & scan attendance (2026-11-15)
 - **Admission creates a GUARDIAN login, not a student login.** `lib/admission.js` `createAdmission()` is shared by:
@@ -272,7 +288,8 @@ to reset it, re-run `db:bootstrap-admin` with a new password).
 ## 7. Known issues / gotchas
 - `DEPLOY.md` references `DEPLOY-CLOUDFLARE.md`, which doesn't exist.
 - Commits 60da055/3a259c2 say Analytics/SpeedInsights were added, but `src/app/layout.js` doesn't render them.
-- `rate-limit.js` is in-memory, so on Vercel serverless each instance has its own counters (weak protection).
+- `rate-limit.js` is in-memory, so on Vercel serverless each instance has its own counters (weak protection). The same holds for the
+  middleware's per-IP `/api/*` limit (`API_LIMITS`: 600 req/min and 120 writes/min in prod, 10× in dev).
 - Student `photo` is stored as a base64 data URL in Postgres (fine for small use, bloats the DB at scale).
 - Locally there's no proxy IP header, so `clientIp()` returns `local` or `::1`, and all local logins share one per-IP bucket (20 per 15 min).
 - Local DB currently holds **sample data** (3 branches, 3 coaches `coach1-3@local.test` / `Coach-pass-1`, 16 students
@@ -296,7 +313,6 @@ to reset it, re-run `db:bootstrap-admin` with a new password).
 
 ## 8. Upgrade backlog (prioritized — pick from the top; move to Changelog when done)
 0. **Merge `redesign` → `main`** after the owner reviews it locally (`main` deploys to Vercel); run `prisma migrate deploy` on prod first.
-0. "Enroll another child" from the guardian portal (signed-in parent → admission linked to their account).
 0. Guardian notifications (SMS/WhatsApp when a child is marked absent or a fee is due).
 0. Nonce-based CSP (drop script `'unsafe-inline'`); persistent (DB) per-IP rate limiting.
 1. **Safe patch/minor bumps:** react/react-dom 19.3, zod 4.6, jose 6.2, postcss, autoprefixer, bcryptjs, speed-insights; then `npm audit fix` (non-force).

@@ -15,21 +15,27 @@ import { createAdmission, parseDob } from "@/lib/admission";
 export async function POST(request) {
   if (!assertSameOrigin(request)) return json({ error: "Invalid origin" }, 403);
 
-  const limit = rateLimit(`admission:${clientIp(request)}`, 5, 60 * 60 * 1000);
-  if (!limit.ok) return json({ error: "Too many admission attempts. Try again later." }, 429, { "Retry-After": String(limit.retryAfter) });
+  // Two limits per IP: a loose one on every request (so a parent fixing typos isn't locked out), and a
+  // tight one on complete, valid submissions (each one creates accounts and can probe whether an email
+  // is registered).
+  const ip = clientIp(request);
+  const tooMany = (l) => json({ error: "Too many admission attempts. Try again later." }, 429, { "Retry-After": String(l.retryAfter) });
+  const burst = rateLimit(`admission-req:${ip}`, 60, 60 * 60 * 1000);
+  if (!burst.ok) return tooMany(burst);
 
-  const body = await readJsonBody(request);
+  // No photo any more: the whole form is a few KB of text.
+  const body = await readJsonBody(request, 32 * 1024);
   if (body.error) return json({ error: body.error }, body.status);
   const parsed = admissionSchema.safeParse(body.data);
   if (!parsed.success) return json({ error: "Please check the form for errors", fields: fieldErrors(parsed.error) }, 400);
   const data = parsed.data;
 
-  let clubId = null;
-  if (data.clubId) {
-    const club = await db.club.findFirst({ where: { id: data.clubId, status: "active" } });
-    if (!club) return json({ error: "Please select a valid branch" }, 400);
-    clubId = club.id;
-  }
+  const limit = rateLimit(`admission:${ip}`, 5, 60 * 60 * 1000);
+  if (!limit.ok) return tooMany(limit);
+
+  const club = await db.club.findFirst({ where: { id: data.clubId, status: "active" }, select: { id: true } });
+  if (!club) return json({ error: "Please select a valid branch", fields: { clubId: "Select a branch from the list" } }, 400);
+  const clubId = club.id;
   const { dob, error } = parseDob(data.dob);
   if (error) return json({ error }, 400);
 

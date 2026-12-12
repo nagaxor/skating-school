@@ -136,3 +136,16 @@ a, button, [role="button"], label, select, summary {
   .qr-card { box-shadow: none !important; break-inside: avoid; }
   @page { margin: 12mm; }
 }
+
+/* Login showcase: rink lanes with light trails (components/RinkTrails.js). A trail's dashes keep their
+   fronts together: offset runs from its own length down by one lap (pathLength 1000). */
+.rt-lane { fill: none; stroke: #8EB4F7; stroke-opacity: 0.12; stroke-width: 0.14; }
+.rt-trail { fill: none; stroke-linecap: round; animation: rtRun 12s linear infinite; }
+@keyframes rtRun { from { stroke-dashoffset: var(--l); } to { stroke-dashoffset: calc(var(--l) - 1000px); } }
+.rt-mark { fill: none; stroke: #8EB4F7; stroke-opacity: 0.1; stroke-width: 0.14; }
+.rt-centre { stroke: #D4FF24; stroke-opacity: 0.22; transform-origin: 50px 58px; animation: rtBreathe 5s ease-in-out infinite; }
+@keyframes rtBreathe { 0%, 100% { transform: scale(1); stroke-opacity: 0.14; } 50% { transform: scale(1.04); stroke-opacity: 0.3; } }
+/* slow ambient colour blobs behind the rink */
+.rt-blob { position: absolute; border-radius: 9999px; pointer-events: none; animation: rtDrift 16s ease-in-out infinite alternate; }
+@keyframes rtDrift { from { transform: translate(0, 0) scale(1); } to { transform: translate(8%, -6%) scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .rt-trail, .rt-centre, .rt-blob { animation: none; } }

@@ -17,7 +17,7 @@ export async function POST(request) {
   if (!limit.ok) return json({ error: "Too many login attempts. Try again later." }, 429, { "Retry-After": String(limit.retryAfter) });
 
   try {
-    const parsed = loginSchema.safeParse(await request.json());
+    const parsed = loginSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return json({ error: "Invalid email or password" }, 400);
     const { email, password } = parsed.data;
     const user = await db.user.findUnique({ where: { email } });

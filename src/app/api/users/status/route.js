@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { json } from "@/lib/auth";
-import { getAuthContext, assertSameOrigin, requirePermission } from "@/lib/access";
+import { getAuthContext, assertSameOrigin, requirePermission, studentScope } from "@/lib/access";
+import { can } from "@/lib/rbac";
 import { userStatusSchema } from "@/lib/validation";
 import { audit } from "@/lib/security";
 
@@ -12,22 +13,16 @@ export async function PATCH(request) {
   const ctx = await getAuthContext();
   { const denied = requirePermission(ctx, "users.set_status"); if (denied) return denied; }
 
-  const parsed = userStatusSchema.safeParse(await request.json());
+  const parsed = userStatusSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: "Invalid request" }, 400);
   const { userId, active } = parsed.data;
   if (userId === ctx.user.id) return json({ error: "You cannot change your own account status" }, 400);
 
-  const target = await db.user.findUnique({
-    where: { id: userId },
-    select: { id: true, name: true, role: true, active: true, student: { select: { clubId: true } } },
-  });
+  // Staff managers (admin) reach every account; anyone else only student accounts in their scope
+  // (instructor: own branch). Everything outside that is a 404, so user ids can't be probed.
+  const where = can(ctx.user.role, "staff.manage") ? { id: userId } : { id: userId, role: "student", student: studentScope(ctx) };
+  const target = await db.user.findFirst({ where, select: { id: true, name: true, role: true, active: true } });
   if (!target) return json({ error: "Not found" }, 404);
-
-  if (ctx.user.role === "instructor") {
-    if (target.role !== "student" || target.student?.clubId !== ctx.user.instructor?.clubId) {
-      return json({ error: "Forbidden" }, 403);
-    }
-  }
   if (target.active === active) return json({ success: true });
 
   if (!active && target.role === "admin") {

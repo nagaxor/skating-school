@@ -15,7 +15,7 @@ export async function GET() {
 export async function POST(request) {
   if (!assertSameOrigin(request)) return json({ error: "Invalid origin" }, 403);
   const ctx = await getAuthContext(); { const denied = requirePermission(ctx, "staff.manage"); if (denied) return denied; }
-  const parsed = instructorCreateSchema.safeParse(await request.json()); if (!parsed.success) return json({error:"Invalid instructor data",details:parsed.error.flatten().fieldErrors},400);
+  const parsed = instructorCreateSchema.safeParse(await request.json().catch(() => null)); if (!parsed.success) return json({error:"Invalid instructor data",details:parsed.error.flatten().fieldErrors},400);
   const d=parsed.data;
   if (d.clubId && !(await db.club.findUnique({where:{id:d.clubId}}))) return json({error:"Club not found"},400);
   try {
@@ -30,7 +30,7 @@ export async function POST(request) {
 export async function PATCH(request) {
   if (!assertSameOrigin(request)) return json({ error: "Invalid origin" }, 403);
   const ctx = await getAuthContext(); { const denied = requirePermission(ctx, "staff.manage"); if (denied) return denied; }
-  const parsed = instructorUpdateSchema.safeParse(await request.json());
+  const parsed = instructorUpdateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: "Invalid instructor data", details: parsed.error.flatten().fieldErrors }, 400);
   const { id, name, phone, specialization, clubId } = parsed.data;
 

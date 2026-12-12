@@ -301,7 +301,7 @@ export function FinishLine({ children }) {
   }, [ref]);
 
   return (
-    <section ref={ref} data-step className={`finish ${seen ? "is-on" : ""} flex flex-col justify-center py-11 sm:py-14 px-5 sm:px-6 text-center`}>
+    <section ref={ref} data-step className={`finish ${seen ? "is-on" : ""} flex flex-col justify-center py-9 sm:py-14 px-5 sm:px-6 text-center`}>
       <div className="finish-flag" aria-hidden="true" />
       <div className="finish-beam" aria-hidden="true" />
       {seen && (

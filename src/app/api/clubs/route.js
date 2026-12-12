@@ -47,7 +47,7 @@ export async function POST(request) {
   const ctx = await getAuthContext();
   { const denied = requirePermission(ctx, "branches.manage"); if (denied) return denied; }
 
-  const parsed = clubCreateSchema.safeParse(await request.json());
+  const parsed = clubCreateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: "Invalid branch data", details: parsed.error.flatten().fieldErrors }, 400);
 
   try {
@@ -66,7 +66,7 @@ export async function PATCH(request) {
   const ctx = await getAuthContext();
   { const denied = requirePermission(ctx, "branches.manage"); if (denied) return denied; }
 
-  const parsed = clubUpdateSchema.safeParse(await request.json());
+  const parsed = clubUpdateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: "Invalid branch data", details: parsed.error.flatten().fieldErrors }, 400);
   const { id, ...data } = parsed.data;
   if (Object.keys(data).length === 0) return json({ error: "Nothing to update" }, 400);

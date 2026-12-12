@@ -75,8 +75,9 @@ try {
 
   check("cannot deactivate yourself", (await call("/api/users/status", { method: "PATCH", cookie: A, body: { userId: "self", active: false } })).status !== 200);
 
+  // The public form has no photo: a "photo" key (any content) is an unknown field and is refused.
   const svg = await call("/api/admission", { method: "POST", body: { photo: "data:image/svg+xml;base64,PHN2Zy8+" } });
-  check("SVG / non-raster photo rejected", svg.status === 400 && !!svg.data?.fields?.photo);
+  check("public admission refuses a photo field", svg.status === 400 && !svg.data?.success);
 
   const badOrigin = await fetch(BASE + "/api/auth", { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://evil.example" }, body: "{}" });
   check("cross-origin POST rejected", badOrigin.status === 403);
@@ -192,6 +193,8 @@ console.log("\n— RBAC matrix —");
     ["POST", "/api/attendance/scan", "attendance.scan"],
     ["GET", "/api/students/qr", "students.read"], ["POST", "/api/students/qr", "students.qr_rotate"],
     ["POST", "/api/admissions", "admissions.create"],
+    ["GET", "/api/child-requests", "portal.add_child"], ["POST", "/api/child-requests", "portal.add_child"], ["DELETE", "/api/child-requests", "portal.add_child"],
+    ["GET", "/api/child-requests/review", "guardians.manage"], ["PATCH", "/api/child-requests/review", "guardians.manage"],
   ];
 
   let cells = 0, wrong = [];
@@ -321,6 +324,85 @@ console.log("\n— RBAC matrix —");
     await call("/api/clubs", { method: "PATCH", cookie: A, body: { id: inactiveClub.data.id, status: "inactive" } });
     check("admission into an inactive branch rejected", (await call("/api/admissions", { method: "POST", cookie: A, body: admBody(none, { clubId: inactiveClub.data.id }) })).status === 400);
   }
+
+  // ── Guardian "add another child" requests: broken access control ─────
+  console.log("\n— guardian add-child requests —");
+  const g2 = await call("/api/guardians", { method: "POST", cookie: A, body: { name: "RBAC Guardian Two", email: `rbac-g2-${t}@local.test`, password: "Rbac-pass-123", children: [] } });
+  made.users.push(g2.data?.userId);
+  const G1 = cookies.guardian;
+  const G2 = (await login(`rbac-g2-${t}@local.test`, "Rbac-pass-123")).cookie;
+  check("second guardian signed in (else the IDOR checks below prove nothing)", !!G2 && !!G1);
+  const tagLetters = String(t).slice(-5).replace(/\d/g, (n) => "abcdefghij"[n]);
+  const kidName = (k) => `Request Kid ${k} ${tagLetters}`;
+  const reqBody = (over = {}) => { const b = admBody(none, over); delete b.guardianAccount; return { ...b, relation: "Father", agree: true }; };
+  const reqs = (cookie) => call("/api/child-requests", { cookie }).then((r) => (Array.isArray(r.data) ? r.data : []));
+  const decide = (id, action, cookie = A, extra = {}) => call("/api/child-requests/review", { method: "PATCH", cookie, body: { id, action, ...extra } });
+  const studentsNamed = async (name) => ((await call(`/api/students?search=${encodeURIComponent(name)}`, { cookie: A })).data || []).length;
+
+  const childrenBefore = (await call("/api/my-children", { cookie: G1 })).data?.children?.length;
+  const regA = uniqReg();
+  const r1 = await call("/api/child-requests", { method: "POST", cookie: G1, body: reqBody({ name: kidName("Alpha"), birthReg: regA }) });
+  check("guardian can send an add-child request", r1.status === 201 && !!r1.data?.id, `status ${r1.status} ${JSON.stringify(r1.data?.fields || r1.data?.error || "")}`);
+  check("a pending request links and creates nothing", (await call("/api/my-children", { cookie: G1 })).data?.children?.length === childrenBefore && (await studentsNamed(kidName("Alpha"))) === 0);
+  const g1List = await reqs(G1);
+  check("guardian sees own request, without NID / birth reg / parents", g1List.some((r) => r.id === r1.data?.id && r.status === "pending") && !JSON.stringify(g1List).match(/Nid|birthReg|fatherName/));
+  check("IDOR: another guardian can't see it", !(await reqs(G2)).some((r) => r.id === r1.data?.id));
+  check("IDOR: another guardian can't withdraw it (404)", (await call(`/api/child-requests?id=${r1.data?.id}`, { method: "DELETE", cookie: G2 })).status === 404);
+  for (const [label, over] of [["guardianId", { guardianId: g2.data?.userId }], ["status", { status: "approved" }], ["studentId", { studentId: stu.data?.id }],
+    ["login fields", { email: `x-${t}@local.test`, password: "Pass-word-12" }], ["photo", { photo: "data:image/jpeg;base64,/9j/" }], ["role", { role: "admin" }]]) {
+    const b = { ...reqBody({ name: kidName("Zulu") }), ...over };
+    check(`request refuses ${label} (mass assignment)`, (await call("/api/child-requests", { method: "POST", cookie: G2, body: b })).status === 400);
+  }
+  check("request refuses an unknown relation", (await call("/api/child-requests", { method: "POST", cookie: G2, body: { ...reqBody({ name: kidName("Zulu") }), relation: "Admin" } })).status === 400);
+  check("same child twice while pending → 409", (await call("/api/child-requests", { method: "POST", cookie: G1, body: reqBody({ name: kidName("Alpha"), birthReg: regA }) })).status === 409);
+  const evil = await fetch(BASE + "/api/child-requests", { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://evil.example", Cookie: G1 }, body: JSON.stringify(reqBody({ name: kidName("Xray") })) });
+  check("cross-site request refused (403)", evil.status === 403);
+  check("guardian can't approve own request (403)", (await decide(r1.data?.id, "approve", G1)).status === 403);
+  check("instructor can't approve (403)", (await decide(r1.data?.id, "approve", cookies.instructor)).status === 403);
+  check("instructor can't list requests (403)", (await call("/api/child-requests/review", { cookie: cookies.instructor })).status === 403);
+  check("student can't send requests (403)", (await call("/api/child-requests", { method: "POST", cookie: cookies.student, body: reqBody({ name: kidName("Yankee") }) })).status === 403);
+  check("admin can't send requests (not a guardian, 403)", (await call("/api/child-requests", { method: "POST", cookie: A, body: reqBody({ name: kidName("Yankee") }) })).status === 403);
+
+  const review = await call("/api/child-requests/review", { cookie: A });
+  check("admin sees the pending request with its details", !!review.data?.pending?.some((r) => r.id === r1.data?.id && r.data?.birthReg === regA && r.duplicate === null));
+  const ap = await decide(r1.data?.id, "approve");
+  check("admin approval creates the student", ap.status === 200 && !!ap.data?.studentId, `status ${ap.status} ${ap.data?.error || ""}`);
+  if (ap.data?.studentId) made.students.push(ap.data.studentId);
+  check("approved child appears in the guardian portal", !!(await call("/api/my-children", { cookie: G1 })).data?.children?.some((c) => c.id === ap.data?.studentId));
+  check("approved child stays invisible to other guardians (404)", (await call(`/api/students?id=${ap.data?.studentId}`, { cookie: G2 })).status === 404);
+  check("a reviewed request can't be approved again (409)", (await decide(r1.data?.id, "approve")).status === 409);
+  check("…or rejected afterwards (409)", (await decide(r1.data?.id, "reject")).status === 409);
+  check("…or withdrawn by the guardian (404)", (await call(`/api/child-requests?id=${r1.data?.id}`, { method: "DELETE", cookie: G1 })).status === 404);
+
+  const r2 = await call("/api/child-requests", { method: "POST", cookie: G1, body: reqBody({ name: kidName("Bravo") }) });
+  const both = await Promise.all([decide(r2.data?.id, "approve"), decide(r2.data?.id, "approve")]);
+  const wins = both.filter((p) => p.status === 200);
+  for (const w of wins) made.students.push(w.data.studentId);
+  check("double approval at the same moment: one wins, the other 409", wins.length === 1 && both.some((p) => p.status === 409), both.map((p) => p.status).join("/"));
+  check("double approval creates exactly one student", (await studentsNamed(kidName("Bravo"))) === 1);
+
+  const r3 = await call("/api/child-requests", { method: "POST", cookie: G1, body: reqBody({ name: kidName("Charlie") }) });
+  check("admin can reject with a reason", (await decide(r3.data?.id, "reject", A, { note: "Bring the birth certificate" })).status === 200);
+  check("guardian sees the rejection and its reason", (await reqs(G1)).some((r) => r.id === r3.data?.id && r.status === "rejected" && r.note === "Bring the birth certificate"));
+  check("a rejected request creates no student", (await studentsNamed(kidName("Charlie"))) === 0);
+
+  const r4 = await call("/api/child-requests", { method: "POST", cookie: G1, body: reqBody({ name: kidName("Delta") }) });
+  check("guardian can withdraw own pending request", (await call(`/api/child-requests?id=${r4.data?.id}`, { method: "DELETE", cookie: G1 })).status === 200);
+  check("a withdrawn request is gone", !(await reqs(G1)).some((r) => r.id === r4.data?.id));
+
+  const r5 = await call("/api/child-requests", { method: "POST", cookie: G1, body: reqBody({ name: kidName("Echo"), birthReg: regA }) });
+  check("no oracle: guardian isn't told a number belongs to a student", r5.status === 201);
+  const flagged = (await call("/api/child-requests/review", { cookie: A })).data?.pending?.find((r) => r.id === r5.data?.id);
+  check("admin sees it flagged as an existing student", flagged?.duplicate?.id === ap.data?.studentId);
+  check("approving an existing student's number is refused (409)", (await decide(r5.data?.id, "approve")).status === 409);
+
+  const capStatus = [];
+  for (const k of ["Ca", "Cb", "Cc", "Cd", "Ce", "Cf"]) capStatus.push((await call("/api/child-requests", { method: "POST", cookie: G2, body: reqBody({ name: kidName(k) }) })).status);
+  check("at most 5 pending requests per guardian", capStatus.slice(0, 5).every((s) => s === 201) && capStatus[5] === 429, capStatus.join(","));
+  const g2Req = (await call("/api/child-requests/review", { cookie: A })).data?.pending?.find((r) => r.guardian.id === g2.data?.userId);
+  await call("/api/users/status", { method: "PATCH", cookie: A, body: { userId: g2.data?.userId, active: false } });
+  check("can't approve for a deactivated guardian (409)", (await decide(g2Req?.id, "approve")).status === 409);
+  check("deactivated guardian's session is dead", (await call("/api/child-requests", { cookie: G2 })).status === 401);
 
   // cleanup
   for (const s of made.students) if (s) await call(`/api/students?id=${s}`, { method: "DELETE", cookie: A });

@@ -66,8 +66,11 @@ export function useStepScroll() {
       raf = requestAnimationFrame(frame);
     };
 
+    // While the first-visit intro covers the page, its taps and keys are the intro's (intro-engine.js).
+    const introUp = () => root.classList.contains("intro-on");
+
     const onWheel = (e) => {
-      if (!mq.matches || e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return; // pinch-zoom / sideways
+      if (!mq.matches || introUp() || e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return; // pinch-zoom / sideways
       e.preventDefault();
       const now = performance.now();
       // A trackpad flick keeps firing for ~1 s; any event while busy extends the lock, so one flick = one step.
@@ -80,7 +83,7 @@ export function useStepScroll() {
     let touch = null;
     const onTouchStart = (e) => {
       const t = e.touches[0];
-      touch = mq.matches && e.touches.length === 1 && !e.target.closest?.("[data-site-nav]")
+      touch = mq.matches && !introUp() && e.touches.length === 1 && !e.target.closest?.("[data-site-nav]")
         ? { x: t.clientX, y: t.clientY, ride: !!e.target.closest?.("#programs") } : null;
     };
     const onTouchMove = (e) => { if (touch && e.cancelable) e.preventDefault(); };
@@ -96,7 +99,7 @@ export function useStepScroll() {
     };
 
     const onKey = (e) => {
-      if (!mq.matches || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (!mq.matches || introUp() || e.ctrlKey || e.altKey || e.metaKey) return;
       const el = e.target;
       if (el.closest?.("input, textarea, select, [contenteditable='true']")) return;
       const down = e.key === "ArrowDown" || e.key === "PageDown" || (e.key === " " && !e.shiftKey);

@@ -32,7 +32,7 @@ export default function JoinContent() {
       <Section>
         <div className="grid lg:grid-cols-[1fr_380px] gap-10 items-start">
           <div>
-            <SectionHead eyebrow="Before you start" title="Have these details ready." text="No documents to upload except the photo. Everything else is typed in." />
+            <SectionHead eyebrow="Before you start" title="Have these details ready." text="No documents or photos to upload. Everything is typed in." />
             <ul className="mt-10 grid sm:grid-cols-2 gap-3">
               {CHECKLIST.map((c) => (
                 <li key={c.title} className={`${dark.card} p-5 flex gap-4`}>

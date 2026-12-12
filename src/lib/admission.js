@@ -29,7 +29,8 @@ const placeholderEmail = () => `student.${crypto.randomBytes(9).toString("hex")}
 
 // Creates the student (+ optional guardian/link). `guardian`:
 //   null | { create: { name, email, phone, password, relation } } | { existingId, relation }
-export async function createAdmission(data, { clubId, dob, guardian }) {
+// `onCreated(tx, result)` runs inside the same transaction; throwing from it rolls everything back.
+export async function createAdmission(data, { clubId, dob, guardian, onCreated }) {
   const studentPassword = await bcrypt.hash(crypto.randomBytes(24).toString("base64url"), 12);
   const guardianHash = guardian?.create ? await bcrypt.hash(guardian.create.password, 12) : null;
 
@@ -70,6 +71,7 @@ export async function createAdmission(data, { clubId, dob, guardian }) {
     if (guardianUser) {
       await tx.guardianLink.create({ data: { guardianId: guardianUser.id, studentId: student.id, relation: guardian.create?.relation || guardian.relation || "Guardian" } });
     }
+    if (onCreated) await onCreated(tx, { student, studentUser, guardianUser });
     return { student, studentUser, guardianUser };
   });
 }

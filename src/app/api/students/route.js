@@ -39,7 +39,7 @@ export async function GET(request) {
   }
 
   const requestedClub = searchParams.get("club");
-  const search = searchParams.get("search")?.trim();
+  const search = searchParams.get("search")?.trim().slice(0, 100);
   const where = { ...studentScope(ctx) };
   if (requestedClub && can(ctx.user.role, "students.move_branch")) where.clubId = requestedClub;
   // Push name/guardian search to Postgres instead of filtering all rows in JS.
@@ -68,11 +68,11 @@ export async function POST(request) {
   if (!assertSameOrigin(request)) return json({ error: "Invalid origin" }, 403);
   const ctx = await getAuthContext();
   { const denied = requirePermission(ctx, "students.create"); if (denied) return denied; }
-  const parsed = studentCreateSchema.safeParse(await request.json());
+  const parsed = studentCreateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: "Invalid student data", details: parsed.error.flatten().fieldErrors }, 400);
   const data = parsed.data;
   let clubId = data.clubId || null;
-  if (ctx.user.role === "instructor") {
+  if (!can(ctx.user.role, "students.move_branch")) { // instructors enroll into their own branch only
     clubId = ctx.user.instructor?.clubId || null;
     if (!clubId) return json({ error: "Instructor is not assigned to a club" }, 400);
   }
@@ -109,16 +109,14 @@ export async function PATCH(request) {
   if (!assertSameOrigin(request)) return json({ error: "Invalid origin" }, 403);
   const ctx = await getAuthContext();
   { const denied = requirePermission(ctx, "students.update"); if (denied) return denied; }
-  const parsed = studentUpdateSchema.safeParse(await request.json());
+  const parsed = studentUpdateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: "Invalid student data", details: parsed.error.flatten().fieldErrors }, 400);
   const { id, name, phone, age, guardian, program, clubId } = parsed.data;
 
-  const student = await db.student.findUnique({ where: { id } });
+  // Scoped: a student outside the caller's branch is a 404, not a 403 (ids can't be probed).
+  const student = await db.student.findFirst({ where: { id, ...studentScope(ctx) } });
   if (!student) return json({ error: "Not found" }, 404);
-  if (ctx.user.role === "instructor") {
-    if (student.clubId !== ctx.user.instructor?.clubId) return json({ error: "Forbidden" }, 403);
-    if (clubId !== undefined && clubId !== student.clubId && !can(ctx.user.role, "students.move_branch")) return json({ error: "Only an administrator can move a student to another branch" }, 403);
-  }
+  if (clubId !== undefined && clubId !== student.clubId && !can(ctx.user.role, "students.move_branch")) return json({ error: "Only an administrator can move a student to another branch" }, 403);
   if (clubId && !(await db.club.findUnique({ where: { id: clubId } }))) return json({ error: "Club not found" }, 400);
 
   try {

@@ -40,7 +40,7 @@ export async function GET(request) {
 export async function POST(request) {
   const { ctx, res } = await requireAdmin(request, true);
   if (res) return res;
-  const parsed = guardianCreateSchema.safeParse(await request.json());
+  const parsed = guardianCreateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: "Invalid guardian data", details: parsed.error.flatten().fieldErrors }, 400);
   const d = parsed.data;
   const ids = [...new Set(d.children.map((c) => c.studentId))];
@@ -69,7 +69,7 @@ export async function POST(request) {
 export async function PATCH(request) {
   const { ctx, res } = await requireAdmin(request, true);
   if (res) return res;
-  const parsed = guardianLinkSchema.safeParse(await request.json());
+  const parsed = guardianLinkSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: "Invalid request" }, 400);
   const { guardianId, link, unlink } = parsed.data;
 

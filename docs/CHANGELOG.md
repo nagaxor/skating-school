@@ -1,5 +1,108 @@
 # Changelog (newest first; one entry per change)
 
+- **2026-12-13** — Guardians can ask to add another child from the portal; an admin approves (one transaction: student + link + status, double
+  approval → 409) or rejects with a reason. New `ChildRequest` model + migration `20261213120000_child_requests`, perm `portal.add_child`,
+  `/api/child-requests` (+`/review`), Guardians page review panel + per-guardian "New admission". Security smoke: +5 matrix endpoints, 104 → 144 checks (all pass).
+
+- **2026-12-13** — Phone launcher tiles (dashboard home) show the tap at once: pressed look + dimmed tile with a spinner (`useLinkStatus`)
+  until the next page is ready, instead of looking dead for seconds.
+
+- **2026-12-13** — Phone footer compacted (486 → 360px: Explore in 3 columns, empty Contact cell hidden, tighter gaps, bottom padding
+  = MobileCta bar + safe area). Home's last step now shows the finish screen and the whole footer, "Developed by" included, on ~650px-tall phones.
+
+- **2026-12-13** — Intro now plays on every full load of `/` (visit or refresh); the `oss-intro-seen` flag and `?intro` replay are gone.
+  Still skipped for reduced motion, and not replayed on client-side navigation back to `/`.
+
+- **2026-12-12** — Intro countdown font → Saira 900 italic (`--font-intro`, loaded by IntroCountdown.js only). Sora/Inter have no
+  italic, so the slant was browser-faked. Title, Skip and hint keep Sora/Inter.
+
+- **2026-12-12** — Intro rebuilt cinematic + faster: letterboxed title card over a lit rink (streaks, reflection, flares), ~2.7 s countdown,
+  then the frame splits open. One CSS timeline (`app/intro.css`) run from the first paint by an inline engine in app/page.js (`landing/intro-engine.js`),
+  not React; tap/Space = next beat, Esc/Skip = end, `/?intro` replays. Hero pauses behind it (no remount); RinkStage starts on `oss:intro-end`.
+
+- **2026-12-12** — Hero skater's helmet strap redrawn like real webbing (Skater.js `STRAP_RUNS`): flat bands with lit/dark
+  edges and a soft shadow, a V around the ear into a plastic slider below the lobe, a chin strap along the jaw and a buckle
+  peeking under the chin. CSS `.sp-strap-*`/`.sp-slider*` replace `.sp-hstrap`/`.sp-hslider`.
+
+- **2026-12-12** — First-visit intro on the home page (`IntroCountdown.js`): "Ready?" → 3 → 2 → 1 → GO! (~4 s, Skip button), then the
+  hero remounts so its entrance plays. layout.js's head script adds `html.intro-on` before paint only on `/`, when `oss-intro-seen`
+  isn't in localStorage and motion isn't reduced; styles in globals.css (`.intro-*`).
+
+- **2026-12-12** — Fix: on phones the hero skater's face and helmet were see-through (dark). SkaterScene's gradient/clip ids
+  were shared by every skater on the page and resolved to the navbar rider's, which is `display:none` below 640px. Ids are now
+  per drawing (`useId`, like Brand.js) and the fills are set in JSX (`fill={url("skin")}`), no `url(#…)` left in landing.css.
+
+- **2026-12-12** — API audit (SQLi/auth/IDOR/rate limit): IDOR → scoped 404s in payments POST, students PATCH, users/status,
+  schedules POST/DELETE, notices DELETE (new `notices.delete_any`); broken JSON → 400; `intParam` clamps; settings key allow-list;
+  middleware per-IP API limit (prod 600 req/min, 120 writes/min). 64 IDOR/auth tests pass; only Prisma queries (no raw SQL).
+
+- **2026-12-12** — Hero skater rides in a loop below lg (`RIDE_QUERY` in RinkStage.js): after the intro it rolls out right,
+  then every ~10 s pass re-enters from the left and glides across (0.9 s off-screen gap); ribbons/sparks/rings follow it,
+  auto-flips only where the whole flip fits on screen. Desktop unchanged.
+
+- **2026-12-12** — Security audit of admission fields (RCE/SQLi/XSS/SSRF/CSRF): `assertSameOrigin` now refuses a missing
+  Origin when `Sec-Fetch-Site` is cross-site/same-site; addresses refuse URLs/schemes (`URL_LIKE_RE`). 105 injection payloads
+  x 7 text fields refused; no raw SQL/eval/child_process/server fetch in src.
+
+- **2026-12-12** — Public admission: photo upload removed (schema `.strict()` now refuses `photo`; body cap 32 KB); branch required
+  server-side; rate limit split (60 req/h + 5 valid submissions/h per IP, so typo fixes don't lock parents out). Fixes: Zod 4 ignored
+  `errorMap` (agree message), client email rule accepted `a..b@` the server refused, passwords capped at 72 bytes (bcrypt), clubs
+  fetch crash on error, Enter on an early step jumped to later-step errors, double submit; religion adds Buddhist/Others; fields
+  tidied on blur + cleaned in payload; labels linked to inputs with aria-invalid. Copy updated (no photo needed).
+
+- **2026-12-12** — Hero skater nose softened (was too pointed): shorter (tip ~0.3 units less forward), round tip, slightly
+  upturned with a wider nose–lip angle (~114°); nose wing, nostril and highlights moved to match.
+
+- **2026-12-12** — Hero skater face painted realistically: gradient skin (`#sk-skin`), soft radial highlights/shadows
+  (`#sk-glow`/`#sk-dim`/`#sk-blush`), jaw shadow (`#sk-jaw`), profile eye with lashes, nose wing, two-tone lips, detailed ear,
+  nape/temple hair, helmet-rim shadow. Strap is now a V round the ear + slider + chin strap (clipped by `#sk-head-clip`).
+  HEAD is an open path (`HEAD_FILL` closes it) and the neck has no top edge, so no line crosses the neck.
+
+- **2026-12-12** — Hero skater: white sticker border round the whole figure (`.hero-rig .skater-fig`, four 0-blur CSS
+  drop-shadows of 0.45 viewBox units ≈ 2 px) so the dark outlines no longer vanish on the near-black hero.
+
+- **2026-12-12** — Hero skater head cleanup: helmet Y-strap + buckle replaced by one thin strap along the jaw; face fine lines
+  (smile line, lid creases, jaw line) removed; bigger open eye with catchlight, brow lifted off the lid, lighter lips.
+
+- **2026-12-12** — Hero skater face reshaped younger/softer: rounder forehead, small upturned nose, shorter mouth-to-chin,
+  round chin, larger eye, cheek blush (`.sp-blush`), lighter jaw shade (`.sp-soft`).
+
+- **2026-12-12** — Login showcase: motto "Every stride, a little braver." centred in the rink (badge + short line, dark halo
+  behind), ringed by a larger breathing centre circle (r 23) + dotted outer ring; halfway line/dot removed; chips centred.
+
+- **2026-12-12** — Hero skater head (Skater.js): white helmet shell (gradient `#sk-helmet`, cobalt stripe, vents, Y-strap +
+  lime buckle) so it reads on the dark hero; realistic profile face (eye white/iris, nose, lips, chin, jaw shading, thinner warm
+  outline). New `.sp-face-*`, `.sp-helmet-*` classes in landing.css (`.sp-face-line`, not `.sp-crease` — that's the pants').
+
+- **2026-12-12** — Login showcase polish: 7 trails (2 per lane on 3 lanes) with comet heads (colour flare + white core), rink
+  centre line + breathing centre circle, drifting cobalt/lime glow blobs (`.rt-blob`), "Member portal · 4 branches" live badge,
+  icons on the feature chips.
+
+- **2026-12-12** — Login showcase: skater removed; new `components/RinkTrails.js` — 4 faint rink lanes with lime/cobalt light
+  trails (bright head + fading tail, glow copy) gliding round at different speeds (`.rt-*` in globals.css). `LoginSkater.js`,
+  `SkaterFront.js` and the `.ls-*` CSS are now unused; the navbar still writes the `oss-rider` handoff (harmless, expires in 6 s).
+
+- **2026-12-12** — Login spin redone cartoon style (the layered "3D" spin looked wrong edge-on): one figure, `lsSpinFig` scaleX
+  (min width 0.24) + motion blur/shade at edge-on, and lime/blue swoosh rings (`.ls-swirl`) whipping round chest, knees and skates.
+
+- **2026-12-12** — Login spin now has depth: the rig is rendered as 3 layers (far limbs / body / near limbs, `LAYERS` in
+  LoginSkater) projected in 2D (`lsSpinNear/Body/Far`: scaleX = cos, translateX = depth·sin, z-index swaps behind), so edge-on it
+  reads as a front view with both legs apart. Replaces the flat `rotateY` (a `preserve-3d` stack dropped layers in Chrome).
+
+- **2026-12-12** — Login showcase more 3D: spin is a real `rotateY` 360° under perspective (leans in, hops, far side shaded),
+  cruise carves (±14° rotateY), and a perspective rink floor grid (`.ls-floor`) scrolls under the skater.
+
+- **2026-12-12** — Login skater spins a full turn (`.ls-spin`, scaleX = cos of the angle + a small hop; arms-in `spin` pose) and
+  lands straight in the power slide.
+
+- **2026-12-12** — Skater wears a helmet everywhere (`SkaterScene`: cobalt shell, lime stripe, vents, visor, chin strap; hair now
+  only a nape tuft). Login skater brakes with a power slide (`data-pose="slide"` + `.ls-skid` spray) before cruising; `.ls-box`
+  now min(36svh, 22vw) at top 63% so it clears the headline.
+- **2026-12-12** — Login skater no longer sits down: after skating in it glides, turns to face the form and keeps cruising on the
+  spot (stride loop + `.ls-cruise` sway). `SkaterFront.js` is now unused (kept for now); its sit/plop/dust CSS is unused too.
+- **2026-12-12** — Login left panel redesigned: inset rounded cobalt card (faint rink lines, floor glow), short headline + branch line,
+  feature chips and © at the bottom; skater shrunk (`.ls-box` height min(42svh, 24vw), top 52%).
+
 - **2026-12-06** — Login skater now ends facing the visitor: after the squat it turns edge-on and a new front view (`SkaterFront.js`)
   drops onto the floor, legs stretched out in a V, hands propped (dust; idle breathing, head tilt, blink, skate wiggle). Its skates
   are the side skate's own shapes (`SKATE`/`FRAME`, now exported by `Skater.js`) mapped to a 3/4 view. `.ls-box` re-centred on it.

@@ -3,15 +3,15 @@ import { db } from "@/lib/db";
 import { getAuthContext, assertSameOrigin, studentScope, requirePermission } from "@/lib/access";
 import { json } from "@/lib/auth";
 import { paymentCreateSchema } from "@/lib/validation";
-import { audit } from "@/lib/security";
+import { audit, intParam } from "@/lib/security";
 
 
 export async function GET(request) {
   const ctx=await getAuthContext(); { const denied = requirePermission(ctx, "payments.read"); if (denied) return denied; }
   const sp=new URL(request.url).searchParams;
   const studentId=sp.get('studentId');
-  const months=Number(sp.get('months')||0);
-  const limit=Math.min(Number(sp.get('limit')||100),500);
+  const months=intParam(sp.get('months'),0,0,120);
+  const limit=intParam(sp.get('limit'),100,1,500);
   // Scope first; a studentId filter can only narrow it, never widen it.
   const where={student:studentScope(ctx)};
   if (studentId) where.studentId=String(studentId);
@@ -27,11 +27,11 @@ export async function GET(request) {
 export async function POST(request) {
   if(!assertSameOrigin(request)) return json({error:'Invalid origin'},403);
   const ctx=await getAuthContext(); { const denied = requirePermission(ctx, "payments.create"); if (denied) return denied; }
-  const parsed=paymentCreateSchema.safeParse(await request.json()); if(!parsed.success) return json({error:'Invalid payment data',details:parsed.error.flatten().fieldErrors},400);
+  const parsed=paymentCreateSchema.safeParse(await request.json().catch(() => null)); if(!parsed.success) return json({error:'Invalid payment data',details:parsed.error.flatten().fieldErrors},400);
   const d=parsed.data;
-  const student=await db.student.findUnique({where:{id:d.studentId},include:{user:{select:{name:true}},club:true}});
+  // Scoped lookup: a student outside the caller's branch looks exactly like a missing one (404).
+  const student=await db.student.findFirst({where:{id:d.studentId,...studentScope(ctx)},include:{user:{select:{name:true}}}});
   if(!student) return json({error:'Student not found'},404);
-  if(ctx.user.role==='instructor' && student.clubId!==ctx.user.instructor?.clubId) return json({error:'Forbidden'},403);
   for(let attempt=0;attempt<3;attempt++){
     const receiptNo=`OSS-${new Date().getFullYear()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
     try {

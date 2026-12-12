@@ -38,7 +38,7 @@ export default function FaqContent() {
         </div>
       </Section>
 
-      <CtaBand />
+      <CtaBand hideMobile />
     </SiteShell>
   );
 }

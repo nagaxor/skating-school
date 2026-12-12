@@ -38,7 +38,7 @@ export const FEATURES = [
 ];
 
 export const STEPS = [
-  { n: "01", title: "Apply online", text: "Fill in the admission form in about five minutes, with a photo of the skater." },
+  { n: "01", title: "Apply online", text: "Fill in the admission form in about five minutes. Nothing to upload, just type it in." },
   { n: "02", title: "Pick branch & shift", text: "Choose the venue and morning or day shift that fits your routine." },
   { n: "03", title: "Start skating", text: "Sign in to your portal for schedules, notices and fee receipts." },
 ];
@@ -64,10 +64,10 @@ export const NAV = [
 
 // What the online admission form asks for (keep in sync with /admission).
 export const CHECKLIST = [
-  { title: "A clear photo of the skater", text: "Taken on a phone is fine. It is resized automatically." },
   { title: "Parents' names, mobile numbers and NID numbers", text: "For both father and mother, with their occupation." },
   { title: "Date of birth and birth registration number", text: "From the child's birth certificate." },
   { title: "Present and permanent address", text: "Tick one box if they are the same." },
   { title: "Current school, blood group and religion", text: "Short answers, no documents to upload." },
   { title: "A preferred branch and shift", text: "Morning or day. You can ask us if you're unsure." },
+  { title: "A parent's email and a password", text: "They become your parent-portal login." },
 ];

@@ -46,7 +46,7 @@ export default function BranchesContent({ branches }) {
         )}
       </Section>
 
-      <CtaBand title="Not sure which branch?" text="Message us on WhatsApp and we'll suggest the best branch and shift for your family." />
+      <CtaBand title="Not sure which branch?" text="Message us on WhatsApp and we'll suggest the best branch and shift for your family." hideMobile />
     </SiteShell>
   );
 }

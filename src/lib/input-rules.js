@@ -33,6 +33,8 @@ export const NAME_RE = /^[\p{L}\p{M}](?:[\p{L}\p{M}.'\- ]*[\p{L}\p{M}.])?$/u;
 export const ORG_RE = /^[\p{L}\p{M}\p{N}](?:[\p{L}\p{M}\p{N} .,'&()/\-]*[\p{L}\p{M}\p{N}.)])?$/u;
 // Address: letters, digits, spaces, newlines and . , ' # & ( ) / : -  (no < > " ` { } ; = etc.)
 export const ADDRESS_RE = /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} \n.,'#&()/:\-]*$/u;
+// A URL or scheme inside free text (http://, file:///, javascript:, data:, //host).
+export const URL_LIKE_RE = /(?:^|[\s(])(?:[a-z][a-z0-9+.\-]*:\/\/|\/\/[a-z0-9]|(?:javascript|vbscript|data|file):)/i;
 // Bangladesh mobile: 01[3-9] + 8 digits, optional +88/88 prefix.
 export const BD_MOBILE_RE = /^(?:\+?88)?(01[3-9]\d{8})$/;
 // Smart-card NID 10 digits, old NID 13, old NID with birth year 17.
@@ -40,6 +42,10 @@ export const NID_RE = /^(?:\d{10}|\d{13}|\d{17})$/;
 // Birth registration number: 17 digits.
 export const BIRTH_REG_RE = /^\d{17}$/;
 export const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
+export const RELIGIONS = ["ISLAM", "HINDU", "BUDDHIST", "CHRISTIAN", "OTHERS"];
+// bcrypt only reads the first 72 bytes of a password; longer ones would be silently cut.
+export const PASSWORD_MAX_BYTES = 72;
+export const passwordBytes = (v) => new TextEncoder().encode(String(v ?? "")).length;
 export const MIN_AGE = 2;
 export const MAX_AGE = 70;
 
@@ -77,13 +83,16 @@ export const rules = {
     const s = cleanText(v, { multiline: true });
     if (s.length < 5) return "Enter the full address";
     if (s.length > 500) return "Keep the address under 500 characters";
-    return ADDRESS_RE.test(s) ? "" : "Address can use letters, numbers and , . / # - : ( ) only";
+    if (!ADDRESS_RE.test(s)) return "Address can use letters, numbers and , . / # - : ( ) only";
+    // ":" and "/" are fine in an address ("Road: 5", "House 12/A"), but not as a link or file path.
+    return URL_LIKE_RE.test(s) ? "Enter a postal address, not a web link" : "";
   },
   email(v) {
     const s = String(v ?? "").trim().toLowerCase();
     if (!s) return "Enter an email address";
     if (s.length > 254) return "Email is too long";
-    return /^[a-z0-9._%+\-]+@[a-z0-9](?:[a-z0-9\-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9\-]*[a-z0-9])?)*\.[a-z]{2,}$/.test(s) ? "" : "Enter a valid email address";
+    // local part: no leading, trailing or doubled dots (the server's email check refuses those too)
+    return /^[a-z0-9_%+\-]+(?:\.[a-z0-9_%+\-]+)*@[a-z0-9](?:[a-z0-9\-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9\-]*[a-z0-9])?)*\.[a-z]{2,}$/.test(s) ? "" : "Enter a valid email address";
   },
   dob(day, month, year, now = new Date()) {
     if (!day || !month || !year) return "Select the full date of birth";

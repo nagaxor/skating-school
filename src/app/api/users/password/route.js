@@ -12,7 +12,7 @@ export async function POST(request) {
   const ctx = await getAuthContext();
   { const denied = requirePermission(ctx, "users.reset_password"); if (denied) return denied; }
 
-  const parsed = adminPasswordResetSchema.safeParse(await request.json());
+  const parsed = adminPasswordResetSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: `Password: ${PASSWORD_HINT.toLowerCase()}` }, 400);
   const { userId, password } = parsed.data;
   if (userId === ctx.user.id) return json({ error: "Use My Profile to change your own password" }, 400);

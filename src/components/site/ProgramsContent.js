@@ -70,7 +70,7 @@ export default function ProgramsContent() {
         </div>
       </Section>
 
-      <CtaBand />
+      <CtaBand hideMobile />
     </SiteShell>
   );
 }

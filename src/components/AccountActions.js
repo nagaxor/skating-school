@@ -6,7 +6,8 @@ import { Icon } from "@/components/Icons";
 import { ModalShell, cx } from "@/components/ui";
 
 export const PASSWORD_HINT = "At least 8 characters, with a letter and a number";
-export const strongPassword = (v) => typeof v === "string" && v.length >= 8 && /[A-Za-z]/.test(v) && /\d/.test(v);
+// Same policy as the server (lib/validation.js passwordSchema), incl. bcrypt's 72-byte limit.
+export const strongPassword = (v) => typeof v === "string" && v.length >= 8 && new TextEncoder().encode(v).length <= 72 && /[A-Za-z]/.test(v) && /\d/.test(v);
 
 // Readable random temporary password (no ambiguous characters).
 export function generatePassword() {

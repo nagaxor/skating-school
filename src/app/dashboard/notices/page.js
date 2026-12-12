@@ -20,7 +20,7 @@ export default function NoticesPage() {
 
   const canPost = can(user.role, "notices.create");
   // Permission from RBAC; scope rule: instructors may only delete their own (enforced by the API too).
-  const canDelete = (n) => can(user.role, "notices.delete") && (n.mine || can(user.role, "branches.manage"));
+  const canDelete = (n) => can(user.role, "notices.delete") && (n.mine || can(user.role, "notices.delete_any"));
 
   const load = useCallback(() => api("/api/notices").then(setNotices).finally(() => setLoading(false)), []);
   useEffect(() => { load(); if (can(user.role, "branches.manage")) api("/api/clubs").then(setClubs).catch(() => {}); }, [load, user.role]);

@@ -14,7 +14,7 @@ export async function POST(request) {
   if (!ctx) return json({ error: "Unauthorized" }, 401);
   if (!rateLimit(`pwchange:${ctx.user.id}`, 10).ok) return json({ error: "Too many attempts. Try again later." }, 429);
 
-  const parsed = passwordChangeSchema.safeParse(await request.json());
+  const parsed = passwordChangeSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: `New password: ${PASSWORD_HINT.toLowerCase()}` }, 400);
   const user = await db.user.findUnique({ where: { id: ctx.user.id } });
   if (!user || !(await bcrypt.compare(parsed.data.currentPassword, user.password))) {

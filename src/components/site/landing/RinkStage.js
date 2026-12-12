@@ -9,13 +9,22 @@ export const FIGURE_VIEWBOX = "84 30 72 92";
 export const FIGURE_WHEELS = { x: 0.45, y: 0.94 };
 const FIGURE_CHEST = { x: 0.52, y: 0.36 };
 
+// Phones and tablets (the stacked hero, below Tailwind's lg; keep in step with .hero-figure in landing.css): the
+// skater doesn't stay parked at the right edge. After the intro it rolls out on the right, then keeps coming back
+// in from the left and gliding across the rink, in a loop.
+const RIDE_QUERY = "(max-width: 1023px)";
+const RIDE_PASS_MS = 10000; // one pass, from just off the left edge to just off the right edge
+const RIDE_GAP_MS = 900; // time off-screen before coming back in
+const RIDE_PUSH_MS = 700; // pushing off from the parked spot up to cruising speed
+const JUMP_MS = 1150;
+
 export const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
 // The rink behind the landing hero: one canvas and one animation loop draw the streaks, the rink
 // floor, the light ribbons and the sparks, and also fly the skater through its
-// backflips. The loop only runs while it is on screen. `instant` makes the first
+// backflips (and, on phones and tablets, ride it across the rink). The loop only runs while it is on screen. `instant` makes the first
 // jump come sooner; `onLand` fires each time the skater touches down.
 export function RinkStage({ contentRef, instant = false, jumpEvery = 5200, onLand, showHint = true }) {
   const canvasRef = useRef(null);
@@ -25,8 +34,16 @@ export function RinkStage({ contentRef, instant = false, jumpEvery = 5200, onLan
   const onLandRef = useRef(onLand);
   onLandRef.current = onLand;
   const [hint, setHint] = useState(showHint);
+  // Home page, first visit: the intro covers the hero and pauses its CSS entrance (intro.css), so the loop and its
+  // clock wait for the intro to open ("oss:intro-end", intro-engine.js) and then start in step with that entrance.
+  const [introOpened, setIntroOpened] = useState(0);
 
   useEffect(() => {
+    if (document.documentElement.classList.contains("intro-on")) {
+      const open = () => setIntroOpened((n) => n + 1);
+      window.addEventListener("oss:intro-end", open);
+      return () => window.removeEventListener("oss:intro-end", open);
+    }
     const canvas = canvasRef.current;
     const figure = figureRef.current;
     const inner = innerRef.current;
@@ -45,6 +62,11 @@ export function RinkStage({ contentRef, instant = false, jumpEvery = 5200, onLan
     let boost = 0, floorShift = 0;
     let jumpAt = 0, nextAutoJump = startAt + (instant ? 1400 : 6000); // after the 3.6 s intro flip
     const introEnd = startAt + (instant || still ? 0 : 3500);
+    // Riding across the rink (RIDE_QUERY): `ride` is the whole figure's x offset from its parked spot.
+    const rideMq = window.matchMedia?.(RIDE_QUERY);
+    const rideStart = startAt + (instant || still ? 0 : 3700); // once the intro flip has rolled to the parked spot
+    let ride = 0, rideV = 0, rideGapUntil = 0;
+    let figX = 0, figW = 0, rideFrom = 0, rideTo = 0, rideSpeed = 0;
 
     // Body pose for tricks (CSS [data-pose] on .hero-figure): the stride stops in the air.
     let pose = "";
@@ -91,6 +113,12 @@ export function RinkStage({ contentRef, instant = false, jumpEvery = 5200, onLan
       const fw = figure.offsetWidth, fh = figure.offsetHeight;
       wheels = { x: figure.offsetLeft + fw * FIGURE_WHEELS.x, y: figure.offsetTop + fh * FIGURE_WHEELS.y };
       chest = { x: figure.offsetLeft + fw * FIGURE_CHEST.x, y: figure.offsetTop + fh * FIGURE_CHEST.y };
+      figX = figure.offsetLeft;
+      figW = fw;
+      rideFrom = -(figX + fw) - 24; // just off the left edge
+      rideTo = w - figX + 24; // just off the right edge
+      rideSpeed = (rideTo - rideFrom) / RIDE_PASS_MS; // px per ms
+      ride = clamp(ride, rideFrom, rideTo);
       floorY = wheels.y;
       horizonY = floorY - h * 0.05;
       maxSparks = w < 768 ? 90 : 220;
@@ -230,11 +258,35 @@ export function RinkStage({ contentRef, instant = false, jumpEvery = 5200, onLan
       ctx.globalAlpha = 1;
     };
 
+    const updateRide = (now, dt) => {
+      if (!rideMq?.matches) {
+        if (ride || rideGapUntil) { ride = 0; rideV = 0; rideGapUntil = 0; figure.style.transform = ""; }
+        return;
+      }
+      if (now < rideStart) return;
+      if (rideGapUntil) {
+        if (now < rideGapUntil) return;
+        rideGapUntil = 0;
+        ride = rideFrom; // back in from the left, already gliding
+        rideV = rideSpeed;
+      }
+      rideV = Math.min(rideSpeed, rideV + (rideSpeed * dt * 1000) / RIDE_PUSH_MS);
+      ride += rideV * dt * 1000;
+      if (ride >= rideTo) { ride = rideTo; rideGapUntil = now + RIDE_GAP_MS; }
+      figure.style.transform = `translate3d(${ride}px, 0, 0)`;
+    };
+    // Auto backflips only start where the whole flip stays on screen (always, when parked).
+    const roomToFlip = () => {
+      if (!rideMq?.matches) return true;
+      const left = figX + ride;
+      return !rideGapUntil && left >= w * 0.02 && left + figW + rideSpeed * JUMP_MS <= w * 0.98;
+    };
+
     const land = () => {
       boost = 1;
       onLandRef.current?.();
-      rings.push({ x: wheels.x, t: 0 });
-      burst(wheels.x, floorY, 60, 620);
+      rings.push({ x: wheels.x + ride, t: 0 });
+      burst(wheels.x + ride, floorY, 60, 620);
       contentRef?.current?.animate?.(
         [{ transform: "translateY(0)" }, { transform: "translateY(7px)" }, { transform: "translateY(-4px)" }, { transform: "translateY(2px)" }, { transform: "translateY(0)" }],
         { duration: 340, easing: "ease-out" },
@@ -255,13 +307,14 @@ export function RinkStage({ contentRef, instant = false, jumpEvery = 5200, onLan
       px += (tx - px) * Math.min(1, dt * 5);
       py += (ty - py) * Math.min(1, dt * 5);
 
+      updateRide(now, dt);
       const ip = introPose();
       if (ip !== null) setPose(ip);
       else if (!jumpAt && pose && now > introEnd) setPose("");
-      if (!jumpAt && now > nextAutoJump) jumpAt = now;
+      if (!jumpAt && now > nextAutoJump && roomToFlip()) jumpAt = now;
       let lift = 0, spin = 0;
       if (jumpAt) {
-        const t = (now - jumpAt) / 1150;
+        const t = (now - jumpAt) / JUMP_MS;
         if (t >= 1) {
           jumpAt = 0;
           nextAutoJump = now + jumpEvery;
@@ -281,13 +334,19 @@ export function RinkStage({ contentRef, instant = false, jumpEvery = 5200, onLan
       ctx.globalCompositeOperation = "source-over";
       drawFloor(now);
       ctx.globalCompositeOperation = "lighter";
-      drawRibbons(now, introChest(), lift, speed, clamp((now - startAt) / 500, 0, 1));
-      if (!lift && now > Math.max(startAt + 400, introEnd)) { // no wheel sparks while the intro skater is elsewhere
+      // The ribbons follow the riding skater and fade out once it has rolled off the right edge.
+      const c = introChest();
+      const from = { x: c.x + ride, y: c.y };
+      const offRight = figW ? clamp(1 - (from.x - w) / (figW * 0.45), 0, 1) : 1;
+      drawRibbons(now, from, lift, speed, clamp((now - startAt) / 500, 0, 1) * offRight);
+      const wx = wheels.x + ride;
+      // no wheel sparks while the intro skater is elsewhere or the rider is off screen
+      if (!lift && now > Math.max(startAt + 400, introEnd) && wx > -40 && wx < w + 40) {
         const rate = Math.ceil(speed * 1.2);
         for (let i = 0; i < rate && sparks.length < maxSparks; i++) {
           if (Math.random() < 0.5) {
             sparks.push({
-              x: wheels.x + (Math.random() - 0.5) * 60,
+              x: wx + (Math.random() - 0.5) * 60,
               y: floorY,
               vx: -80 - Math.random() * 280 * speed,
               vy: -40 - Math.random() * 190,
@@ -306,7 +365,7 @@ export function RinkStage({ contentRef, instant = false, jumpEvery = 5200, onLan
       setHint(false);
       if (still || jumpAt) return;
       jumpAt = performance.now();
-      burst(wheels.x, floorY, 30, 420);
+      burst(wheels.x + ride, floorY, 30, 420);
     };
 
     const onMove = (e) => {
@@ -348,12 +407,13 @@ export function RinkStage({ contentRef, instant = false, jumpEvery = 5200, onLan
     return () => {
       cancelAnimationFrame(raf);
       delete figure.dataset.pose;
+      figure.style.transform = "";
       io.disconnect();
       resizeObs?.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
       hero.removeEventListener("pointermove", onMove);
     };
-  }, [contentRef, instant, jumpEvery]);
+  }, [contentRef, instant, jumpEvery, introOpened]);
 
   return (
     <>

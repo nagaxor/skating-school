@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
+import { can } from "@/lib/rbac";
 import { Icon } from "@/components/Icons";
-import { Avatar, EmptyState, PageLoading, cx } from "@/components/ui";
+import { Avatar, Badge, ConfirmDialog, EmptyState, PageLoading, Toast, cx } from "@/components/ui";
 import { timeDhaka } from "@/lib/time";
 
 export const taka = (n) => `৳${Number(n || 0).toLocaleString("en-IN")}`;
@@ -27,6 +28,10 @@ export function useMyChildren() {
 export default function GuardianHome({ user }) {
   const { data, error } = useMyChildren();
   const [tab, setTab]   = useState("active"); // "active" | "inactive"
+  const canAdd = can(user.role, "portal.add_child");
+  const [requests, setRequests] = useState([]);
+  const loadRequests = useCallback(() => { if (canAdd) api("/api/child-requests").then(setRequests).catch(() => {}); }, [canAdd]);
+  useEffect(loadRequests, [loadRequests]);
 
   if (error) return <div className={cx.card}><EmptyState icon={Icon.AlertTriangle} title="Couldn't load your children" hint={error} /></div>;
   if (!data)  return <PageLoading statCards={2} />;
@@ -60,6 +65,11 @@ export default function GuardianHome({ user }) {
                 ? `Here's how your ${kids.length === 1 ? "child is" : `${kids.length} children are`} doing.`
                 : "Your guardian portal"}
             </p>
+            {canAdd && (
+              <Link href="/dashboard/children/new" className="mt-4 inline-flex items-center gap-2 bg-lime-400 text-ink-950 font-semibold text-sm px-4 py-2.5 rounded-xl hover:bg-lime-300 active:scale-[0.98] transition">
+                <Icon.Plus width={16} height={16} /> Add another child
+              </Link>
+            )}
           </div>
 
           {kids.length > 0 && (
@@ -81,6 +91,8 @@ export default function GuardianHome({ user }) {
         </div>
       </div>
 
+
+      <ChildRequests requests={requests} onChanged={loadRequests} />
 
       {/* ── Tab bar ─────────────────────────────────────────────────────────── */}
       {kids.length > 0 && (
@@ -120,7 +132,9 @@ export default function GuardianHome({ user }) {
       {/* ── Child cards ─────────────────────────────────────────────────────── */}
       {kids.length === 0 ? (
         <div className={cx.card}>
-          <EmptyState icon={Icon.Users} title="No children linked yet" hint="Ask the school office to link your child's admission to this account. For your safety, only the school can do this." />
+          <EmptyState icon={Icon.Users} title="No children linked yet"
+            hint={canAdd ? "Send your child's details and the school office will add them after checking." : "Ask the school office to link your child's admission to this account."}
+            action={canAdd && <Link href="/dashboard/children/new" className={cx.btnPrimary}><Icon.Plus width={16} height={16} /> Add your child</Link>} />
         </div>
       ) : shown.length === 0 ? (
         <div className={cx.card}>
@@ -139,9 +153,71 @@ export default function GuardianHome({ user }) {
       {/* ── Privacy note ────────────────────────────────────────────────────── */}
       <div className="flex items-center gap-2.5 px-1 text-[12px] text-ink-400 dark:text-ink-500">
         <Icon.Lock width={13} height={13} className="flex-shrink-0" />
-        <span>Only you and the school can see your children&apos;s records. Children are linked by the school office.</span>
+        <span>Only you and the school can see your children&apos;s records. A child is added to your account only after the school office approves it.</span>
       </div>
     </div>
+  );
+}
+
+const REQUEST_STATUS = {
+  pending:  { label: "Waiting for approval", tone: "amber" },
+  approved: { label: "Approved", tone: "emerald" },
+  rejected: { label: "Not approved", tone: "red" },
+};
+const shortDate = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+
+// The guardian's "add a child" requests: pending ones, plus anything reviewed in the last 30 days.
+function ChildRequests({ requests, onChanged }) {
+  const [withdraw, setWithdraw] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState(null);
+  const monthAgo = Date.now() - 30 * 24 * 3600 * 1000;
+  const shown = requests.filter((r) => r.status === "pending" || new Date(r.decidedAt || r.createdAt).getTime() > monthAgo);
+  if (!shown.length && !toast) return null;
+
+  const confirmWithdraw = async () => {
+    setBusy(true);
+    try {
+      await api(`/api/child-requests?id=${encodeURIComponent(withdraw.id)}`, { method: "DELETE" });
+      setToast({ message: "Request withdrawn" });
+      onChanged();
+    } catch (e) { setToast({ message: e.message, tone: "red" }); } finally { setBusy(false); setWithdraw(null); }
+  };
+
+  return (
+    <>
+      {shown.length > 0 && (
+        <div className={cx.card}>
+          <div className="px-4 sm:px-5 pt-4 pb-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-ink-400">Requests to add a child</div>
+          <ul className="divide-y divide-ink-100 dark:divide-white/[0.05]">
+            {shown.map((r) => {
+              const s = REQUEST_STATUS[r.status] || REQUEST_STATUS.pending;
+              return (
+                <li key={r.id} className="px-4 sm:px-5 py-3 flex items-center gap-3">
+                  <Avatar name={r.name} size={36} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-semibold text-ink-900 dark:text-white truncate">{r.name}</span>
+                      <Badge tone={s.tone} dot>{s.label}</Badge>
+                    </div>
+                    <div className="text-[12.5px] text-ink-500 dark:text-ink-400 truncate">
+                      {r.status === "pending" && `Sent ${shortDate(r.createdAt)}${r.club ? ` · ${r.club}` : ""}`}
+                      {r.status === "approved" && "Added to My Children"}
+                      {r.status === "rejected" && (r.note || "Please contact the school office.")}
+                    </div>
+                  </div>
+                  {r.status === "pending" && <button onClick={() => setWithdraw(r)} className={cx.btnGhost}>Withdraw</button>}
+                  {r.status === "approved" && r.studentId && <Link href={`/dashboard/children/${r.studentId}`} className={cx.btnGhost}>Open <Icon.ChevronRight width={13} height={13} /></Link>}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+      <ConfirmDialog open={!!withdraw} title={`Withdraw the request for ${withdraw?.name}?`} message="The school office won't review it. You can send a new one any time."
+        confirmLabel="Withdraw" tone="danger" busy={busy} onConfirm={confirmWithdraw} onCancel={() => setWithdraw(null)} />
+      <Toast message={toast?.message} tone={toast?.tone} onClose={() => setToast(null)} />
+    </>
   );
 }
 

@@ -2,7 +2,8 @@ import { db } from "@/lib/db";
 import { getAuthContext, assertSameOrigin, visibleClubIds, requirePermission } from "@/lib/access";
 import { json } from "@/lib/auth";
 import { noticeCreateSchema, idSchema } from "@/lib/validation";
-import { audit } from "@/lib/security";
+import { audit, intParam } from "@/lib/security";
+import { can } from "@/lib/rbac";
 
 export async function GET(request){
   const ctx=await getAuthContext(); { const denied = requirePermission(ctx, "notices.read"); if (denied) return denied; }
@@ -10,7 +11,7 @@ export async function GET(request){
   const clubIds=await visibleClubIds(ctx);
   const names= clubIds===null ? null : (await db.club.findMany({where:{id:{in:clubIds}},select:{name:true}})).map(c=>c.name);
   const where= names===null ? {} : {audience:{in:['All',...names]}};
-  const limit=Math.min(Number(new URL(request.url).searchParams.get('limit')||50),200);
+  const limit=intParam(new URL(request.url).searchParams.get('limit'),50,1,200);
   const notices=await db.notice.findMany({where,include:{author:{select:{name:true}}},orderBy:{date:'desc'},take:limit});
   return json(notices.map(n=>({id:n.id,title:n.title,body:n.body,audience:n.audience,urgent:n.urgent,author:n.author.name,mine:n.authorId===ctx.user.id,date:n.date.toISOString().slice(0,10)})));
 }
@@ -18,7 +19,7 @@ export async function GET(request){
 export async function POST(request){
   if(!assertSameOrigin(request)) return json({error:'Invalid origin'},403);
   const ctx=await getAuthContext(); { const denied = requirePermission(ctx, "notices.create"); if (denied) return denied; }
-  const parsed=noticeCreateSchema.safeParse(await request.json()); if(!parsed.success) return json({error:'Invalid notice',details:parsed.error.flatten().fieldErrors},400);
+  const parsed=noticeCreateSchema.safeParse(await request.json().catch(() => null)); if(!parsed.success) return json({error:'Invalid notice',details:parsed.error.flatten().fieldErrors},400);
   let audience=parsed.data.audience;
   if(ctx.user.role==='instructor'){
     const clubId=ctx.user.instructor?.clubId; if(!clubId) return json({error:'Instructor is not assigned to a club'},400);
@@ -37,9 +38,9 @@ export async function DELETE(request){
   const ctx=await getAuthContext(); { const denied = requirePermission(ctx, "notices.delete"); if (denied) return denied; }
   const id=new URL(request.url).searchParams.get('id');
   if(!idSchema.safeParse(id).success) return json({error:'Invalid id'},400);
-  const notice=await db.notice.findUnique({where:{id}});
+  // Without notices.delete_any only your own notices exist for this call (others are a 404).
+  const notice=await db.notice.findFirst({where:{id,...(can(ctx.user.role,'notices.delete_any')?{}:{authorId:ctx.user.id})}});
   if(!notice) return json({error:'Not found'},404);
-  if(ctx.user.role==='instructor' && notice.authorId!==ctx.user.id) return json({error:'You can only delete notices you posted'},403);
   await db.notice.delete({where:{id}});
   await audit({actorId:ctx.user.id,action:'notice.delete',target:id,meta:{title:notice.title},request});
   return json({success:true});

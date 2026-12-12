@@ -6,6 +6,7 @@ import { Icon } from "@/components/Icons";
 import SiteShell, { dark, wrap } from "@/components/SiteShell";
 import PortalPreview from "@/components/site/PortalPreview";
 import { RinkStage } from "@/components/site/landing/RinkStage";
+import IntroCountdown from "@/components/site/landing/IntroCountdown";
 import { FinishLine, KineticTitle, MagneticWrap, Odometer, ProgramJourney } from "@/components/site/landing/landing";
 import { useRipple } from "@/components/site/landing/ripple";
 import { useStepScroll } from "@/components/site/landing/useStepScroll";
@@ -36,6 +37,8 @@ export default function HomeContent() {
 
   return (
     <SiteShell>
+      {/* First-visit countdown; the hero's entrance waits behind it (intro.css) and plays as it opens */}
+      <IntroCountdown />
       {/* Hero: the rink canvas and the skater sit behind the copy */}
       <section className="hero relative min-h-[100svh] flex items-start lg:items-center overflow-clip pt-24 sm:pt-28 pb-[calc(27svh+96px)] lg:pb-24">
         <RinkStage contentRef={heroContentRef} />
@@ -45,10 +48,10 @@ export default function HomeContent() {
             ADMISSIONS OPEN {new Date().getFullYear()}
           </div>
           <KineticTitle lines={TITLE} className="hx-title mb-6" />
-          <p className="hx-rise text-base sm:text-lg text-ink-300 max-w-lg leading-relaxed mb-7 sm:mb-9" style={{ "--d": "650ms" }}>
+          <p className="hx-rise hidden sm:block text-base sm:text-lg text-ink-300 max-w-lg leading-relaxed mb-7 sm:mb-9" style={{ "--d": "650ms" }}>
             Bangladesh&apos;s leading roller skating school. Professional coaching for ages 3 and up, across Dhaka&apos;s top skating venues.
           </p>
-          <div className="hx-rise flex gap-2.5 sm:gap-3 flex-wrap" style={{ "--d": "780ms" }}>
+          <div className="hx-rise flex gap-2.5 sm:gap-3 flex-wrap mt-6 sm:mt-0" style={{ "--d": "780ms" }}>
             <MagneticWrap>
               <Link href="/admission" className={ctaLime}>Start admission <Icon.ArrowRight width={16} height={16} className="transition-transform group-hover:translate-x-0.5" /></Link>
             </MagneticWrap>
@@ -56,7 +59,7 @@ export default function HomeContent() {
               <a href="#programs" className={ctaGhost}>Explore programs</a>
             </MagneticWrap>
           </div>
-          <div className="hx-rise mt-7 flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px] text-ink-400" style={{ "--d": "900ms" }}>
+          <div className="hx-rise mt-7 hidden sm:flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px] text-ink-400" style={{ "--d": "900ms" }}>
             {["Ages 3 and up", "Safety-first coaching", "4 branches in Dhaka"].map((t) => (
               <span key={t} className="inline-flex items-center gap-2"><Icon.Check width={14} height={14} className="text-lime-400" />{t}</span>
             ))}
@@ -86,10 +89,10 @@ export default function HomeContent() {
           <div className="max-w-xl">
             <p className={dark.eyebrow}>Parent portal</p>
             <h2 className="text-[1.7rem] sm:text-5xl font-black italic uppercase tracking-tight leading-[1.04] mt-2 sm:mt-3">Follow every lap from your phone</h2>
-            <p className="text-[15px] sm:text-base text-ink-300 leading-relaxed mt-2.5 sm:mt-4">Attendance with check-in time, next class, fee balance and digital receipts for each child, in one secure account.</p>
+            <p className="hidden sm:block text-[15px] sm:text-base text-ink-300 leading-relaxed mt-2.5 sm:mt-4">Attendance with check-in time, next class, fee balance and digital receipts for each child, in one secure account.</p>
             <div className="mt-4 sm:mt-6 flex flex-wrap items-center gap-x-2 gap-y-2.5 sm:gap-2.5">
-              <Link href="/login" className={`${ctaGhost} max-sm:px-4 max-sm:py-3`}><Icon.Lock width={15} height={15} className="text-brand-400" /> Portal sign in</Link>
-              <Link href="/why-us" className="inline-flex items-center gap-1.5 px-1 sm:px-2 py-3 sm:py-3.5 text-[13px] sm:text-[14px] font-semibold text-ink-300 hover:text-white">Why families choose us <Icon.ArrowRight width={15} height={15} /></Link>
+              <Link href="/login" className={`hidden sm:inline-flex ${ctaGhost}`}><Icon.Lock width={15} height={15} className="text-brand-400" /> Portal sign in</Link>
+              <Link href="/why-us" className="hidden sm:inline-flex items-center gap-1.5 px-1 sm:px-2 py-3 sm:py-3.5 text-[13px] sm:text-[14px] font-semibold text-ink-300 hover:text-white">Why families choose us <Icon.ArrowRight width={15} height={15} /></Link>
             </div>
           </div>
           <div className="max-w-xl w-full lg:justify-self-end"><PortalPreview /></div>
@@ -106,13 +109,13 @@ export default function HomeContent() {
       <FinishLine>
         <h2 className="finish-title mb-5">Ready to start skating?</h2>
         <div className="finish-sub">
-          <p className="text-ink-300 mb-6 sm:mb-8">Admission is open for all ages. It takes about five minutes.</p>
+          <p className="hidden sm:block text-ink-300 mb-6 sm:mb-8">Admission is open for all ages. It takes about five minutes.</p>
           <div className="flex gap-2.5 sm:gap-3 justify-center flex-wrap [&_a]:max-sm:px-4">
             <MagneticWrap>
               <Link href="/admission" className={ctaLime}>Apply for admission <Icon.ArrowRight width={16} height={16} /></Link>
             </MagneticWrap>
             <MagneticWrap>
-              <a href={CONTACT.whatsapp} target="_blank" rel="noopener noreferrer" className={ctaGhost}><Icon.MessageCircle width={16} height={16} className="text-lime-400" /> <span><span className="max-sm:hidden">Chat on </span>WhatsApp</span></a>
+              <a href={CONTACT.whatsapp} target="_blank" rel="noopener noreferrer" className={`hidden sm:inline-flex ${ctaGhost}`}><Icon.MessageCircle width={16} height={16} className="text-lime-400" /> Chat on WhatsApp</a>
             </MagneticWrap>
           </div>
         </div>

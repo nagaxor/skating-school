@@ -1,15 +1,16 @@
 import { z } from "zod";
 import { sanitizePhotoDataUrl } from "@/lib/image-sanitize";
-import { rules, cleanText, digitsOnly, normalizeMobile, BLOOD_GROUPS } from "@/lib/input-rules";
+import { rules, cleanText, digitsOnly, normalizeMobile, BLOOD_GROUPS, RELIGIONS, PASSWORD_MAX_BYTES, passwordBytes } from "@/lib/input-rules";
 
 export const emailSchema = z.string().trim().toLowerCase().email().max(254);
 // Policy for any NEW password (account creation, admission, password change).
 export const passwordSchema = z.string().min(8, "Use at least 8 characters").max(128)
-  .refine((v) => /[A-Za-z]/.test(v) && /\d/.test(v), "Use at least one letter and one number");
+  .refine((v) => /[A-Za-z]/.test(v) && /\d/.test(v), "Use at least one letter and one number")
+  .refine((v) => passwordBytes(v) <= PASSWORD_MAX_BYTES, "Keep the password under 72 characters");
 // Login must accept any existing password, so it is not policy-checked.
 const loginPasswordSchema = z.string().min(1).max(128);
 export const PASSWORD_HINT = "At least 8 characters, with a letter and a number";
-export const isStrongPassword = (v) => typeof v === "string" && v.length >= 8 && v.length <= 128 && /[A-Za-z]/.test(v) && /\d/.test(v);
+export const isStrongPassword = (v) => typeof v === "string" && v.length >= 8 && passwordBytes(v) <= PASSWORD_MAX_BYTES && /[A-Za-z]/.test(v) && /\d/.test(v);
 // Photos: JPEG data URL only, fully parsed and REBUILT by lib/image-sanitize.js
 // (metadata/EXIF/GPS and anything hidden after the image are removed; size and
 // pixel limits enforced). The parsed value is the CLEAN data URL.
@@ -117,7 +118,7 @@ export const admissionSchema = z.object({
   email: emailSchema.refine((v) => !rules.email(v), "Enter a valid email address"),
   password: passwordSchema,
   mobile: mobileField,
-  clubId: idSchema.nullable().optional(),
+  clubId: z.string({ error: "Select a branch" }).trim().min(1, "Select a branch").max(100), // public form: a branch is required
 
   presentAddress: addressField,
   sameAsPresent: z.boolean().optional(),
@@ -139,14 +140,14 @@ export const admissionSchema = z.object({
   birthReg: digitsField(rules.birthReg),
   bloodGroup: z.enum(BLOOD_GROUPS),
   presentSchool: orgField("the school name", 150),
-  religion: z.enum(["ISLAM", "HINDU", "CHRISTIAN"]),
+  religion: z.enum(RELIGIONS),
   gender: z.enum(["MALE", "FEMALE"]),
 
   shift: z.enum(["MORNING", "DAY"]),
   program: programSchema.optional(),
-  photo: photoDataUrlSchema,
+  // No photo on the public form (removed): .strict() below refuses a "photo" key outright.
 
-  agree: z.literal(true, { errorMap: () => ({ message: "You must confirm the information is correct" }) }),
+  agree: z.literal(true, { error: "You must confirm the information is correct" }),
 }).strict();
 // Guardian portal
 const relationSchema = z.enum(["Father", "Mother", "Guardian"]);
@@ -163,11 +164,25 @@ export const guardianLinkSchema = z.object({
   unlink: idSchema.optional(),
 }).refine((v) => !!v.link !== !!v.unlink, "Provide exactly one of link or unlink");
 
+// Guardian portal "add another child": the admission form's child fields only. No login fields (the request
+// belongs to the signed-in guardian), no photo, and .strict() refuses anything else, e.g. guardianId,
+// status or studentId (mass assignment). The same schema re-checks the stored data on approval.
+export const childRequestSchema = admissionSchema
+  .omit({ email: true, password: true })
+  .extend({ relation: relationSchema })
+  .strict();
+export const childRequestDecisionSchema = z.discriminatedUnion("action", [
+  z.object({ id: idSchema, action: z.literal("approve"), clubId: idSchema.optional(), program: programSchema.optional() }).strict(),
+  z.object({ id: idSchema, action: z.literal("reject"), note: z.string().max(300).optional().transform((v) => cleanText(v || "")) }).strict(),
+]);
+
 // Staff admission (dashboard): same student fields as the public form, but no
-// student login, an optional photo, and a choice for the guardian portal.
+// student login, an optional photo, an optional branch (an instructor's is fixed
+// by the server), and a choice for the guardian portal.
 export const staffAdmissionSchema = admissionSchema
-  .omit({ email: true, password: true, agree: true, photo: true })
+  .omit({ email: true, password: true, agree: true })
   .extend({
+    clubId: idSchema.nullable().optional(),
     photo: photoDataUrlSchema.optional().or(z.literal("")),
     guardianAccount: z.discriminatedUnion("mode", [
       z.object({ mode: z.literal("none") }).strict(),

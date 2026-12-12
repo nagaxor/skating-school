@@ -33,7 +33,7 @@ export const PERMISSIONS = {
   "users.reset_password": { group: "Accounts", label: "Reset someone's password" },
   "staff.manage": { group: "Accounts", label: "Manage staff (add, edit, remove)" },
   "staff.change_role": { group: "Accounts", label: "Promote / demote admins and instructors" },
-  "guardians.manage": { group: "Accounts", label: "Create guardians and link children" },
+  "guardians.manage": { group: "Accounts", label: "Create guardians, link children, approve guardians' add-child requests" },
 
   // Operations
   "attendance.read": { group: "Operations", label: "View attendance", scope: "Same scope as students" },
@@ -48,6 +48,7 @@ export const PERMISSIONS = {
   "notices.read": { group: "Operations", label: "Read notices", scope: "'All' + own / children's branches" },
   "notices.create": { group: "Operations", label: "Post notices", scope: "Instructor: own branch or All" },
   "notices.delete": { group: "Operations", label: "Delete notices", scope: "Instructor: only their own" },
+  "notices.delete_any": { group: "Operations", label: "Delete anyone's notices" },
   "fees.track": { group: "Operations", label: "Use the monthly fee tracker", scope: "Instructor: own branch" },
 
   // Administration
@@ -59,13 +60,16 @@ export const PERMISSIONS = {
 
   // Portal
   "portal.children": { group: "Guardian portal", label: "Guardian portal (my children)" },
+  "portal.add_child": { group: "Guardian portal", label: "Ask to add another child", scope: "Own requests only; nothing is linked until an admin approves" },
   "self.profile": { group: "Account", label: "Own profile, password and sessions" },
 };
 
 const ALL = Object.keys(PERMISSIONS);
+// Only meaningful for a guardian's own account, so admins don't get them.
+const GUARDIAN_ONLY = new Set(["portal.children", "portal.add_child"]);
 
 export const ROLE_PERMISSIONS = {
-  admin: ALL.filter((p) => p !== "portal.children"),
+  admin: ALL.filter((p) => !GUARDIAN_ONLY.has(p)),
   instructor: [
     "students.read", "students.create", "students.update",
     "users.set_status",
@@ -82,7 +86,7 @@ export const ROLE_PERMISSIONS = {
     "self.profile",
   ],
   guardian: [
-    "portal.children", "students.read", "students.view_ids",
+    "portal.children", "portal.add_child", "students.read", "students.view_ids",
     "attendance.read", "payments.read", "schedules.read", "notices.read",
     "self.profile",
   ],
@@ -113,6 +117,7 @@ export const ROUTE_PERMISSIONS = [
   { path: "/dashboard/activity", perm: "audit.read" },
   { path: "/dashboard/settings", perm: "settings.update" },
   { path: "/dashboard/roles", perm: "rbac.view" },
+  { path: "/dashboard/children/new", perm: "portal.add_child" },
   { path: "/dashboard/children", perm: "portal.children" },
   { path: "/dashboard/receipt", perm: "payments.read" },
   { path: "/dashboard/profile", perm: "self.profile" },

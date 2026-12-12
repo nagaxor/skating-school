@@ -11,7 +11,7 @@ export async function PATCH(request) {
   const ctx = await getAuthContext();
   { const denied = requirePermission(ctx, "staff.change_role"); if (denied) return denied; }
 
-  const parsed = roleChangeSchema.safeParse(await request.json());
+  const parsed = roleChangeSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: "Invalid request", details: parsed.error.flatten().fieldErrors }, 400);
   const { userId, role: nextRole } = parsed.data;
 

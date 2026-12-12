@@ -61,6 +61,8 @@ model User {
 
   // Guardian role: the children this user may see.
   guardianLinks GuardianLink[]
+  childRequests         ChildRequest[] @relation("ChildRequests")
+  childRequestDecisions ChildRequest[] @relation("ChildRequestDecisions")
 
   @@index([role, active])
   @@map("users")
@@ -82,6 +84,40 @@ model GuardianLink {
   @@unique([guardianId, studentId])
   @@index([studentId])
   @@map("guardian_links")
+}
+
+enum ChildRequestStatus {
+  pending
+  approved
+  rejected
+}
+
+// A signed-in guardian asking to enrol another child. It grants NOTHING on its own: no Student and no
+// GuardianLink exist until an admin approves it, and approval creates both in one transaction
+// (api/child-requests/review). guardianId always comes from the session, never from the request body.
+model ChildRequest {
+  id          String             @id @default(cuid())
+  guardianId  String             @map("guardian_id")
+  status      ChildRequestStatus @default(pending)
+  name        String
+  birthReg    String             @map("birth_reg")
+  clubId      String?            @map("club_id")
+  relation    String             @default("Guardian")
+  data        Json               // validated childRequestSchema fields; validated again on approval
+  note        String?            // shown to the guardian when rejected
+  studentId   String?            @unique @map("student_id")
+  decidedById String?            @map("decided_by_id")
+  decidedAt   DateTime?          @map("decided_at")
+  createdAt   DateTime           @default(now()) @map("created_at")
+
+  guardian  User     @relation("ChildRequests", fields: [guardianId], references: [id], onDelete: Cascade)
+  decidedBy User?    @relation("ChildRequestDecisions", fields: [decidedById], references: [id], onDelete: SetNull)
+  club      Club?    @relation(fields: [clubId], references: [id], onDelete: SetNull)
+  student   Student? @relation(fields: [studentId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([guardianId, createdAt])
+  @@map("child_requests")
 }
 
 // Append-only record of security-relevant and financial actions.
@@ -167,6 +203,7 @@ model Student {
   attendance Attendance[]
   payments   Payment[]
   guardianLinks GuardianLink[]
+  childRequest  ChildRequest?
 
   @@index([clubId])
   @@index([enrollDate])
@@ -179,9 +216,10 @@ model Club {
   location String
   status   String @default("active")
 
-  instructors Instructor[]
-  students    Student[]
-  schedules   Schedule[]
+  instructors   Instructor[]
+  students      Student[]
+  schedules     Schedule[]
+  childRequests ChildRequest[]
 
   @@map("clubs")
 }

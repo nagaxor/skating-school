@@ -94,7 +94,7 @@ export function PageHero({ eyebrow, title, text, children }) {
       <div className={`relative ${wrap} pt-36 sm:pt-44 pb-16 sm:pb-20`}>
         <p className={`${dark.eyebrow} animate-rise`}>{eyebrow}</p>
         <h1 className="animate-rise [animation-delay:80ms] font-display text-[2.5rem] leading-[1.05] sm:text-6xl 2xl:text-7xl font-semibold tracking-[-0.035em] mt-4 max-w-4xl text-balance">{title}</h1>
-        {text && <p className="animate-rise [animation-delay:160ms] mt-5 text-[17px] sm:text-lg text-ink-400 max-w-2xl leading-relaxed">{text}</p>}
+        {text && <p className="animate-rise [animation-delay:160ms] mt-3 sm:mt-5 text-[14px] sm:text-lg text-ink-400 max-w-2xl leading-relaxed">{text}</p>}
         {children && <div className="animate-rise [animation-delay:240ms] mt-8">{children}</div>}
       </div>
     </section>
@@ -115,9 +115,9 @@ export function SectionHead({ eyebrow, title, text, center = false }) {
   );
 }
 
-export function CtaBand({ title = "Ready to start skating?", text = "Admission is open for all ages. It takes about five minutes." }) {
+export function CtaBand({ title = "Ready to start skating?", text = "Admission is open for all ages. It takes about five minutes.", hideMobile = false }) {
   return (
-    <Section className="!py-6 sm:!py-8">
+    <Section className={`!py-6 sm:!py-8${hideMobile ? " hidden sm:block" : ""}`}>
       <div className="relative overflow-hidden rounded-2xl ring-1 ring-white/10 bg-gradient-to-br from-brand-700 via-brand-800 to-ink-950 px-5 sm:px-8 py-6 sm:py-7">
         <RinkLines animated={false} className="absolute inset-0 w-full h-full opacity-40" />
         <div className="absolute inset-0 grain" />
@@ -125,11 +125,11 @@ export function CtaBand({ title = "Ready to start skating?", text = "Admission i
         <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="max-w-xl">
             <h2 className="font-display text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-balance">{title}</h2>
-            <p className="text-brand-100/80 text-[14.5px] mt-1.5">{text}</p>
+            <p className="hidden sm:block text-brand-100/80 text-[14.5px] mt-1.5">{text}</p>
           </div>
           <div className="flex flex-wrap gap-2.5">
             <Link href="/admission" className="group inline-flex items-center gap-2 bg-lime-400 hover:bg-lime-300 text-ink-950 font-semibold text-sm px-5 py-3 rounded-xl transition">Start admission <Icon.ArrowRight width={15} height={15} className="transition-transform group-hover:translate-x-0.5" /></Link>
-            <a href={CONTACT.whatsapp} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 bg-white/[0.08] hover:bg-white/[0.14] ring-1 ring-white/10 text-white font-semibold text-sm px-5 py-3 rounded-xl transition"><Icon.MessageCircle width={15} height={15} className="text-lime-400" /> WhatsApp</a>
+            <a href={CONTACT.whatsapp} target="_blank" rel="noopener noreferrer" className="hidden sm:inline-flex items-center gap-2 bg-white/[0.08] hover:bg-white/[0.14] ring-1 ring-white/10 text-white font-semibold text-sm px-5 py-3 rounded-xl transition"><Icon.MessageCircle width={15} height={15} className="text-lime-400" /> WhatsApp</a>
           </div>
         </div>
       </div>
@@ -175,9 +175,25 @@ function Pager() {
 const footHead = "text-[12px] font-black italic uppercase tracking-[0.12em] text-white mb-2.5 sm:mb-4";
 const footIcon = "w-7 h-7 rounded-lg bg-white/[0.05] ring-1 ring-white/[0.08] flex items-center justify-center flex-shrink-0 text-ink-400 group-hover:bg-lime-400 group-hover:text-ink-950 group-hover:ring-lime-400 transition";
 
+function FooterContact({ footHead, footIcon }) {
+  return (
+    // Phones get the Call / Email row below instead; hidden (not just empty) so it adds no grid gap.
+    <div className="hidden sm:block">
+      <h5 className={footHead}>Contact</h5>
+      <div className="flex flex-col gap-2.5 text-[14px] text-ink-300">
+        <a href={CONTACT.phoneHref} className="group inline-flex items-center gap-2.5 hover:text-white"><span className={footIcon}><Icon.Phone width={13} height={13} /></span>{CONTACT.phone}</a>
+        <a href={`mailto:${CONTACT.email}`} className="group inline-flex items-center gap-2.5 hover:text-white break-all"><span className={footIcon}><Icon.Mail width={13} height={13} /></span>{CONTACT.email}</a>
+        <a href={CONTACT.whatsapp} target="_blank" rel="noopener noreferrer" className="group inline-flex items-center gap-2.5 hover:text-white"><span className={footIcon}><Icon.MessageCircle width={13} height={13} /></span>WhatsApp chat</a>
+      </div>
+    </div>
+  );
+}
+
 function SiteFooter() {
   return (
-    <footer className="relative pt-6 sm:pt-10 pb-24 lg:pb-8 bg-[radial-gradient(60%_80%_at_0%_0%,rgba(21,88,201,0.12),transparent_70%)]">
+    // Phones: compact, so on the home page the finish screen and the whole footer fit on one last screen.
+    // Bottom padding = the fixed MobileCta bar (4.75rem + its bottom padding) + a small gap.
+    <footer className="relative pt-6 sm:pt-14 pb-[calc(4.75rem+max(0.75rem,env(safe-area-inset-bottom)))] lg:pb-8 bg-[radial-gradient(60%_80%_at_0%_0%,rgba(21,88,201,0.12),transparent_70%)]">
       <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-lime-400 via-brand-500 to-transparent" aria-hidden="true" />
       <div className={`${wrap} grid gap-5 sm:gap-8 sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr_1.1fr] lg:gap-10`}>
         {/* Brand */}
@@ -188,7 +204,7 @@ function SiteFooter() {
             <p className="sm:mt-4 text-xl sm:text-2xl font-black italic uppercase tracking-tight leading-none whitespace-nowrap">Roll with <span className="text-lime-400">us.</span></p>
           </div>
           <p className="hidden sm:block text-[14px] text-ink-400 leading-relaxed mt-2">Professional roller skating coaching since 2020.</p>
-          <div className="mt-3 sm:mt-4 flex flex-wrap gap-1.5">
+          <div className="hidden sm:flex mt-3 sm:mt-4 flex-wrap gap-1.5">
             {["Uttara", "Bashundhara", "Aftab Nagar", "Gulshan"].map((b) => (
               <Link key={b} href="/branches" className="inline-flex items-center gap-1 text-[11.5px] sm:text-[12px] font-medium text-ink-300 rounded-full ring-1 ring-white/10 px-2 sm:px-2.5 py-0.5 sm:py-1 hover:ring-lime-400/50 hover:text-lime-400 transition">
                 <Icon.MapPin width={11} height={11} /> {b}
@@ -200,7 +216,7 @@ function SiteFooter() {
         {/* Explore: site pages in two columns */}
         <div>
           <h5 className={footHead}>Explore</h5>
-          <ul className="grid grid-cols-3 sm:grid-cols-2 gap-x-4 sm:gap-x-6 gap-y-2 sm:gap-y-2.5 text-[14px]">
+          <ul className="grid grid-cols-3 sm:grid-cols-2 gap-x-3 sm:gap-x-6 gap-y-2 sm:gap-y-2.5 text-[14px] whitespace-nowrap">
             {NAV.map((n) => (
               <li key={n.href}>
                 <Link href={n.href} className="group inline-flex items-center gap-1.5 text-ink-300 hover:text-white transition-colors">
@@ -227,17 +243,21 @@ function SiteFooter() {
         </div>
 
         {/* Contact */}
-        <div>
-          <h5 className={`${footHead} hidden sm:block`}>Contact</h5>
-          <div className="flex flex-wrap gap-x-5 gap-y-2 sm:flex-col sm:gap-2.5 text-[14px] text-ink-300">
-            <a href={CONTACT.phoneHref} className="group inline-flex items-center gap-2.5 hover:text-white"><span className={footIcon}><Icon.Phone width={13} height={13} /></span>{CONTACT.phone}</a>
-            <a href={`mailto:${CONTACT.email}`} className="group inline-flex items-center gap-2.5 hover:text-white break-all"><span className={footIcon}><Icon.Mail width={13} height={13} /></span>{CONTACT.email}</a>
-            <a href={CONTACT.whatsapp} target="_blank" rel="noopener noreferrer" className="group hidden sm:inline-flex items-center gap-2.5 hover:text-white"><span className={footIcon}><Icon.MessageCircle width={13} height={13} /></span>WhatsApp chat</a>
-          </div>
+        <FooterContact footHead={footHead} footIcon={footIcon} />
+      </div>
+      {/* Mobile-only contact pill row */}
+      <div className={`${wrap} mt-5 sm:hidden`}>
+        <div className="flex gap-2">
+          <a href={CONTACT.phoneHref} className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.05] ring-1 ring-white/10 hover:ring-lime-400/40 hover:text-lime-400 text-ink-300 text-[12.5px] font-medium py-2.5 transition">
+            <Icon.Phone width={13} height={13} className="text-lime-400" /> Call
+          </a>
+          <a href={`mailto:${CONTACT.email}`} className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.05] ring-1 ring-white/10 hover:ring-lime-400/40 hover:text-lime-400 text-ink-300 text-[12.5px] font-medium py-2.5 transition">
+            <Icon.Mail width={13} height={13} className="text-lime-400" /> Email
+          </a>
         </div>
       </div>
-      <div className={`${wrap} mt-5 sm:mt-8`}><div className="pt-4 sm:pt-6 border-t border-white/[0.06] flex flex-wrap justify-between gap-x-3 gap-y-1.5 text-[12.5px] text-ink-400">
-        <span>© 2020–{new Date().getFullYear()} Online Skating School. All rights reserved.</span>
+      <div className={`${wrap} mt-4 sm:mt-8`}><div className="pt-3.5 sm:pt-6 border-t border-white/[0.06] flex flex-wrap justify-between gap-x-3 gap-y-1.5 text-[12.5px] text-ink-400">
+        <span className="hidden sm:inline">© 2020–{new Date().getFullYear()} Online Skating School. All rights reserved.</span>
         <a href="https://github.com/nagaxor" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-lime-400 transition-colors">
           Developed by <span className="font-semibold text-white">nagaxor</span> <Icon.ArrowUpRight width={12} height={12} />
         </a>
@@ -252,8 +272,8 @@ function MobileCta() {
       <a href={CONTACT.whatsapp} target="_blank" rel="noopener noreferrer" className="w-12 h-12 flex-shrink-0 rounded-xl bg-white/[0.06] ring-1 ring-white/10 flex items-center justify-center text-lime-400" aria-label="Chat on WhatsApp">
         <Icon.MessageCircle width={19} height={19} />
       </a>
-      <Link href="/admission" className="flex-1 inline-flex items-center justify-center gap-2 bg-lime-400 text-ink-950 font-semibold h-12 rounded-xl active:scale-[0.98] transition">
-        Apply for admission <Icon.ArrowRight width={16} height={16} />
+      <Link href="/login" className="flex-1 inline-flex items-center justify-center gap-2 bg-lime-400 text-ink-950 font-semibold h-12 rounded-xl active:scale-[0.98] transition">
+        Login <Icon.ArrowRight width={16} height={16} />
       </Link>
     </div>
   );

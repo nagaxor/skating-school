@@ -23,7 +23,7 @@ export async function GET(request){
 export async function POST(request){
   if(!assertSameOrigin(request)) return json({error:'Invalid origin'},403);
   const ctx=await getAuthContext(); { const denied = requirePermission(ctx, "attendance.mark"); if (denied) return denied; }
-  const parsed=attendanceCreateSchema.safeParse(await request.json()); if(!parsed.success) return json({error:'Invalid attendance data'},400);
+  const parsed=attendanceCreateSchema.safeParse(await request.json().catch(() => null)); if(!parsed.success) return json({error:'Invalid attendance data'},400);
   const d=parsed.data; const ids=[...new Set(d.records.map(r=>r.studentId))];
   // Scope: every student must be visible to the caller (instructor → own branch).
   const students=await db.student.findMany({where:{id:{in:ids},...studentScope(ctx)},select:{id:true}});

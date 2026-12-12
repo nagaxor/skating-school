@@ -1,0 +1,250 @@
+/* ── First-visit intro on the home page (IntroCountdown.js) ───────────────────────────────────────────────
+   A ~3 s cinematic countdown, READY? → 3 → 2 → 1 → GO!, then the frame splits along the horizon and opens on the hero.
+   - Every step is a CSS animation on one clock (.intro-clock), so it plays from the first paint and stays smooth while
+     the page's JS is still loading. intro-engine.js (inlined by app/page.js) switches it on with html.intro-on, makes a
+     tap / Space jump to the next beat and Esc / Skip jump to the end, and swaps intro-on → intro-out when the clock ends.
+   - Beat times live here (--b0 … --out) and the engine reads them; the halves open over .72 s after --out.
+   - Loops whose name starts with "introRun" (streaks, rink floor) speed up on every beat (the engine sets playbackRate). */
+.intro-screen {
+  --b0: 280ms; --b1: 930ms; --b2: 1380ms; --b3: 1830ms; --b4: 2280ms; --out: 2680ms;
+  --hz: 62%; /* horizon: vanishing point and the line the frame splits along */
+  --sy: 39%; /* countdown centre */
+  --lb: clamp(38px, 8.5vh, 84px); /* letterbox bars */
+  --vx: 0; --vy: 0; /* camera steer, -1…1 (IntroCountdown.js) */
+  --persp: cubic-bezier(.62, 0, .98, .42); /* a line gliding toward you across the floor: slow far away, fast close up */
+  display: none; position: fixed; inset: 0; z-index: 200; overflow: hidden; contain: strict;
+  color: #fff; font-family: var(--font-sora), var(--font-inter), system-ui, sans-serif;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; cursor: default;
+  animation: introGone 1ms linear calc(var(--out) + 760ms) both;
+}
+@supports (animation-timing-function: linear(0, 1)) {
+  .intro-screen { --persp: linear(0, .011 10%, .024 20%, .041 30%, .063 40%, .091 50%, .13 60%, .189 70%, .286 80%, .474 90%, .655 95%, 1); }
+}
+html.intro-on .intro-screen, html.intro-out .intro-screen { display: block; }
+html.intro-on { overflow: hidden; }
+/* The hero waits behind the intro: its own entrance starts when the frame opens. */
+html.intro-on .hero, html.intro-on .hero * { animation-play-state: paused !important; }
+/* Until the first frame is on screen (intro-engine.js) the countdown holds still; the rink's own loops keep moving. */
+html.intro-hold .intro-screen,
+html.intro-hold .intro-screen *:not(.intro-streaks i, .intro-cross i, .intro-cross b, .intro-bokeh i) { animation-play-state: paused !important; }
+
+.intro-clock { position: absolute; width: 0; height: 0; visibility: hidden; animation: introClock var(--out) linear both; }
+@keyframes introClock { to { opacity: 0; } }
+@keyframes introGone { to { visibility: hidden; } }
+
+/* Two halves, sky and rink floor, each a full-screen layer clipped at the horizon; they part to open the frame. */
+.intro-half { position: absolute; inset: 0; will-change: transform; }
+.intro-sky { clip-path: inset(0 0 calc(100% - var(--hz)) 0); animation: introSkyOut .72s cubic-bezier(.7, 0, .25, 1) var(--out) both; }
+.intro-ground { clip-path: inset(var(--hz) 0 0 0); animation: introGroundOut .72s cubic-bezier(.7, 0, .25, 1) var(--out) both; }
+@keyframes introSkyOut { to { transform: translate3d(0, calc(-1 * var(--hz) - 40px), 0); } }
+@keyframes introGroundOut { to { transform: translate3d(0, calc(100% - var(--hz) + 40px), 0); } }
+
+/* Camera: a slow push-in, a kick on every beat, a shake on GO!, a dive through the opening. Scales about the horizon. */
+.intro-cam {
+  position: absolute; inset: 0; transform-origin: 50% var(--hz); scale: 1.06;
+  animation: introPush var(--out) cubic-bezier(.45, 0, .55, 1) both,
+    introBump .36s cubic-bezier(.2, .8, .3, 1) var(--b1), introBump .36s cubic-bezier(.2, .8, .3, 1) var(--b2),
+    introBump .36s cubic-bezier(.2, .8, .3, 1) var(--b3), introShake .5s linear var(--b4),
+    introDive .72s cubic-bezier(.7, 0, .25, 1) var(--out) forwards;
+}
+@keyframes introPush { from { scale: 1; } }
+@keyframes introBump { 30% { transform: scale(1.028); } }
+@keyframes introShake {
+  8% { transform: translate(-7px, 4px) scale(1.04); } 20% { transform: translate(6px, -5px) scale(1.045); }
+  34% { transform: translate(-4px, 3px) scale(1.03); } 50% { transform: translate(3px, -2px) scale(1.02); }
+  70% { transform: translate(-1px, 1px) scale(1.008); }
+}
+@keyframes introDive { from { scale: 1.06; } to { scale: 1.24; } }
+
+/* Sky: night glow rising from the vanishing point, faint light rays */
+.intro-sky-bg {
+  position: absolute; left: -10%; right: -10%; top: -10%; bottom: calc(100% - var(--hz));
+  background:
+    radial-gradient(48% 70% at 50% 100%, rgba(47, 107, 224, .55), rgba(21, 88, 201, .16) 52%, transparent 78%),
+    radial-gradient(20% 24% at 50% 100%, rgba(212, 255, 36, .2), transparent 70%),
+    repeating-conic-gradient(from -90deg at 50% 100%, rgba(142, 180, 247, .05) 0deg 1.4deg, transparent 1.4deg 7deg),
+    linear-gradient(#010204, #060b18);
+}
+/* Speed streaks shooting out of the vanishing point */
+.intro-streaks { position: absolute; left: 50%; top: var(--hz); transform: translate3d(calc(var(--vx) * -4vw), calc(var(--vy) * -1.5vh), 0); }
+.intro-streaks i {
+  position: absolute; left: 0; top: calc(var(--w) / -2); width: var(--l); height: var(--w); border-radius: 99px; transform-origin: 0 50%;
+  opacity: 0; background: linear-gradient(90deg, transparent, var(--c));
+  animation: introRunStreak var(--t) cubic-bezier(.55, 0, .9, .55) var(--d) infinite;
+}
+@keyframes introRunStreak {
+  0% { opacity: 0; transform: rotate(var(--a)) translateX(2vmin) scaleX(.05); }
+  25%, 88% { opacity: var(--o); }
+  100% { opacity: 0; transform: rotate(var(--a)) translateX(86vmax) scaleX(1); }
+}
+/* Out-of-focus lights drifting in the foreground */
+.intro-bokeh { position: absolute; inset: 0; transform: translate3d(calc(var(--vx) * -6vw), calc(var(--vy) * -3vh), 0); }
+.intro-bokeh i {
+  position: absolute; left: var(--x); top: var(--y); width: var(--s); height: var(--s); border-radius: 50%; opacity: var(--o);
+  background: radial-gradient(circle closest-side, rgba(var(--rgb), .42), rgba(var(--rgb), .26) 72%, rgba(var(--rgb), .5) 90%, rgba(var(--rgb), 0));
+  animation: introBokeh var(--t) ease-in-out var(--d) infinite alternate;
+}
+@keyframes introBokeh { to { transform: translate3d(var(--dx), var(--dy), 0) scale(1.12); } }
+
+/* The countdown. Each step flies in from the vanishing point, lands, then rushes past the camera as the next one lands.
+   The stage turns a little toward the pointer (--vx/--vy). */
+.intro-stage {
+  position: absolute; left: 50%; top: var(--sy); width: 0; height: 0;
+  transform: translate3d(calc(var(--vx) * 2.2vw), calc(var(--vy) * 1.4vh), 0) perspective(900px) rotateY(calc(var(--vx) * 16deg)) rotateX(calc(var(--vy) * -11deg));
+}
+.intro-step {
+  position: absolute; left: 0; top: 0; translate: -50% -50%; padding: 0 .1em; white-space: nowrap; opacity: 0;
+  font-family: var(--font-intro), var(--font-sora), system-ui, sans-serif; font-weight: 900; font-style: italic; line-height: .92; letter-spacing: -.02em;
+}
+.intro-ready { font-size: min(16vw, 10.5vh); text-transform: uppercase; color: #EEF4FF; text-shadow: 0 0 .3em rgba(47, 107, 224, .95); animation: introReady .79s linear var(--d) both; }
+.intro-num { font-size: min(44vw, 30vh); color: #fff; text-shadow: 0 0 .14em rgba(47, 107, 224, .95), 0 0 .45em rgba(21, 88, 201, .5); animation: introNum .59s linear var(--d) both; }
+.intro-num.is-3 { color: #C9DBFC; }
+.intro-num.is-1 { color: #D4FF24; text-shadow: 0 0 .14em rgba(212, 255, 36, .7), 0 0 .45em rgba(212, 255, 36, .28); }
+/* lime outline echo that bursts off each number as it lands */
+.intro-echo { position: absolute; inset: 0; padding: inherit; color: transparent; text-shadow: none; -webkit-text-stroke: max(1.5px, .012em) rgba(212, 255, 36, .85); animation: introEcho .59s linear var(--d) both; }
+.intro-go {
+  font-size: min(20vw, 14vh); text-transform: uppercase; color: #030407; background: #D4FF24; padding: .08em .34em .1em .24em; border-radius: .16em; overflow: hidden;
+  box-shadow: 0 0 .45em rgba(212, 255, 36, .6), 0 0 1.5em rgba(212, 255, 36, .25); animation: introGo .5s linear var(--d) both;
+}
+.intro-shine { position: absolute; top: 0; bottom: 0; left: 0; width: 45%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .8), transparent); animation: introShine .65s cubic-bezier(.4, 0, .2, 1) calc(var(--d) + 140ms) both; }
+@keyframes introReady {
+  0% { opacity: 0; transform: translate3d(0, 18%, 0) scale(.6); animation-timing-function: cubic-bezier(.2, .9, .3, 1); }
+  24% { opacity: 1; transform: none; animation-timing-function: linear; }
+  82% { opacity: 1; transform: scale(1.05); animation-timing-function: cubic-bezier(.6, 0, .9, .4); }
+  100% { opacity: 0; transform: scale(2.1); }
+}
+@keyframes introNum {
+  0% { opacity: 0; transform: translate3d(0, 16%, 0) scale(.3); animation-timing-function: cubic-bezier(.15, .9, .3, 1.05); }
+  24% { opacity: 1; transform: scale(1.06); animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
+  36% { transform: scale(.99); animation-timing-function: linear; }
+  76% { opacity: 1; transform: scale(1.03); animation-timing-function: cubic-bezier(.6, 0, .9, .4); }
+  100% { opacity: 0; transform: scale(2.3); }
+}
+@keyframes introEcho {
+  0%, 22% { opacity: 0; transform: none; }
+  28% { opacity: .9; transform: scale(1.02); animation-timing-function: cubic-bezier(.2, .7, .3, 1); }
+  66%, 100% { opacity: 0; transform: scale(1.55); }
+}
+@keyframes introGo {
+  0% { opacity: 0; transform: scale(.2) rotate(-8deg); animation-timing-function: cubic-bezier(.2, 1.4, .4, 1); }
+  42% { opacity: 1; transform: scale(1.06); animation-timing-function: ease-in-out; }
+  64%, 100% { opacity: 1; transform: none; }
+}
+@keyframes introShine { from { transform: translateX(-120%) skewX(-18deg); } to { transform: translateX(260%) skewX(-18deg); } }
+
+/* Shock ring off each landing */
+.intro-wave {
+  position: absolute; left: 0; top: 0; width: min(60vw, 40vh); height: min(60vw, 40vh); translate: -50% -50%; border-radius: 50%; opacity: 0;
+  border: 2px solid rgba(142, 180, 247, .8); box-shadow: 0 0 20px rgba(90, 142, 240, .45), inset 0 0 20px rgba(90, 142, 240, .25);
+  animation: introWave .8s cubic-bezier(.15, .75, .3, 1) calc(var(--d) + 70ms) both;
+}
+.intro-wave.is-lime { border-color: rgba(212, 255, 36, .85); box-shadow: 0 0 22px rgba(212, 255, 36, .4), inset 0 0 22px rgba(212, 255, 36, .2); }
+@keyframes introWave { 0% { opacity: 0; transform: scale(.3); } 12% { opacity: .95; } 100% { opacity: 0; transform: scale(2.7); } }
+
+/* Anamorphic lens flare across the frame on every beat */
+.intro-flare {
+  position: absolute; left: -20%; right: -20%; top: var(--sy); height: 2px; margin-top: -1px; opacity: 0;
+  background: linear-gradient(90deg, transparent, rgba(90, 142, 240, .5) 22%, #F2F6FF 50%, rgba(90, 142, 240, .5) 78%, transparent);
+  animation: introFlare .75s cubic-bezier(.2, .8, .3, 1) var(--d) both;
+}
+.intro-flare::before { content: ""; position: absolute; left: 25%; right: 25%; top: -22px; height: 46px; border-radius: 50%; background: radial-gradient(closest-side, rgba(90, 142, 240, .35), transparent); }
+.intro-flare.is-lime { background: linear-gradient(90deg, transparent, rgba(212, 255, 36, .55) 22%, #FBFFE6 50%, rgba(212, 255, 36, .55) 78%, transparent); }
+.intro-flare.is-lime::before { background: radial-gradient(closest-side, rgba(212, 255, 36, .32), transparent); }
+@keyframes introFlare { 0% { opacity: 0; transform: scaleX(.12); } 14% { opacity: 1; transform: scaleX(1); } 100% { opacity: 0; transform: scaleX(1.15); } }
+
+/* Title card: the name tracks in, letters closing up from wide apart */
+.intro-title {
+  position: absolute; z-index: 2; left: 0; right: 0; top: calc(var(--lb) + 4.2%); margin: 0; text-align: center; white-space: nowrap;
+  font-weight: 700; font-size: clamp(.68rem, 2.9vw, 1.05rem); letter-spacing: .4em; text-indent: .4em; color: #DCE7FD; text-shadow: 0 0 12px rgba(47, 107, 224, .6);
+}
+.intro-title i { display: inline-block; font-style: normal; animation: introTrack 1.15s cubic-bezier(.16, 1, .3, 1) calc(var(--k) * 16ms) both; }
+.intro-title i.sp { width: .3em; }
+.intro-title-line { display: block; width: 3rem; height: 2px; margin: .75rem auto 0; border-radius: 2px; background: #D4FF24; box-shadow: 0 0 10px rgba(212, 255, 36, .6); animation: introLine .8s cubic-bezier(.2, .8, .2, 1) .5s both; }
+@keyframes introTrack { from { opacity: 0; transform: translateX(calc(var(--o) * .5em)); } }
+@keyframes introLine { from { transform: scaleX(0); } }
+
+/* Letterbox bars: they slide in at the start and leave with their half */
+.intro-bar {
+  position: absolute; z-index: 3; left: 0; right: 0; display: flex; align-items: center; background: #000;
+  padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right));
+}
+.intro-bar-top { top: 0; height: calc(var(--lb) + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); justify-content: flex-end; box-shadow: 0 1px 0 rgba(255, 255, 255, .06); animation: introBarTop .7s cubic-bezier(.2, .8, .2, 1) both; }
+.intro-bar-bottom { bottom: 0; height: calc(var(--lb) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); flex-direction: column; justify-content: center; gap: .6rem; box-shadow: 0 -1px 0 rgba(255, 255, 255, .06); animation: introBarBottom .7s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes introBarTop { from { transform: translateY(-100%); } }
+@keyframes introBarBottom { from { transform: translateY(100%); } }
+.intro-skip {
+  display: inline-flex; align-items: center; gap: .25rem; padding: .5rem .6rem .5rem .9rem; border-radius: 999px; cursor: pointer;
+  font: 600 .72rem/1 var(--font-inter), system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase;
+  color: rgba(238, 244, 255, .78); background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .15); transition: color .2s, background .2s;
+}
+.intro-skip:hover { color: #fff; background: rgba(255, 255, 255, .13); }
+.intro-skip:focus-visible { outline: 2px solid #D4FF24; outline-offset: 2px; }
+/* one segment per step, each filling up over its beat */
+.intro-prog { display: flex; gap: .4rem; }
+.intro-prog i { width: 1.5rem; height: 3px; border-radius: 3px; overflow: hidden; background: rgba(255, 255, 255, .14); }
+.intro-prog b { display: block; height: 100%; background: #D4FF24; transform-origin: 0 50%; animation: introFill var(--len) linear var(--d) both; }
+@keyframes introFill { from { transform: scaleX(0); } }
+.intro-hint {
+  margin: 0; display: inline-flex; align-items: center; gap: .4rem; font: 600 .64rem/1 var(--font-inter), system-ui, sans-serif;
+  letter-spacing: .16em; text-transform: uppercase; color: rgba(220, 231, 253, .62); animation: introHint .6s ease .7s both;
+}
+.intro-hint svg { color: #D4FF24; flex-shrink: 0; }
+.intro-hint-mouse { display: none; }
+@media (hover: hover) and (pointer: fine) { .intro-hint-touch { display: none; } .intro-hint-mouse { display: inline; } }
+@keyframes introHint { from { opacity: 0; transform: translateY(4px); } }
+
+/* Rink floor: rails running to the vanishing point, cross lines gliding toward you, the countdown's reflection */
+.intro-ground-bg {
+  position: absolute; left: -10%; right: -10%; top: var(--hz); bottom: -10%;
+  background: radial-gradient(55% 60% at 50% 0%, rgba(47, 107, 224, .42), rgba(21, 88, 201, .1) 55%, transparent 80%), linear-gradient(#0a1530, #030407 75%);
+}
+/* mirrored about the horizon and foreshortened, like a reflection on a polished rink */
+.intro-stage.intro-mirror {
+  top: calc(var(--hz) + (var(--hz) - var(--sy)) * .7); opacity: .26;
+  transform: translate3d(calc(var(--vx) * 2.2vw), calc(var(--vy) * -1vh), 0) perspective(900px) rotateY(calc(var(--vx) * 16deg)) rotateX(calc(var(--vy) * 11deg)) scaleY(-.7);
+}
+.intro-mirror-fade { position: absolute; left: -10%; right: -10%; top: var(--hz); bottom: -10%; background: linear-gradient(rgba(3, 4, 7, 0) 20%, rgba(3, 4, 7, .9) 70%); }
+.intro-floor { position: absolute; left: -12%; right: -12%; top: var(--hz); bottom: 0; transform-origin: 50% 100%; transform: skewX(calc(var(--vx) * -9deg)); }
+.intro-rails { position: absolute; inset: 0; width: 100%; height: 100%; }
+.intro-rails line { stroke: url(#introRail); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.intro-rails line.lane { stroke: url(#introLane); stroke-width: 1.5; }
+.intro-cross i { position: absolute; left: 0; right: 0; top: 0; height: 100%; animation: introRunCross 1.25s var(--persp) calc(var(--k) * -1.25s / 7) infinite; }
+.intro-cross b {
+  display: block; height: 2px; margin-top: -1px; background: linear-gradient(90deg, transparent, rgba(142, 180, 247, .6) 12%, rgba(142, 180, 247, .6) 88%, transparent);
+  animation: introRunCrossLine 1.25s var(--persp) calc(var(--k) * -1.25s / 7) infinite;
+}
+@keyframes introRunCross { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 100%, 0); } }
+@keyframes introRunCrossLine { from { opacity: 0; transform: scaleY(.6); } to { opacity: 1; transform: scaleY(2.6); } }
+.intro-horizon {
+  position: absolute; z-index: 1; left: 0; right: 0; top: var(--hz); height: 2px; margin-top: -1px; opacity: .8;
+  background: linear-gradient(90deg, transparent, #D4FF24 28%, #EEF4FF 50%, #2F6BE0 74%, transparent); box-shadow: 0 0 16px rgba(212, 255, 36, .35);
+}
+/* the two lit edges of the opening */
+.intro-edge {
+  position: absolute; z-index: 4; left: 0; right: 0; height: 3px; opacity: 0;
+  background: linear-gradient(90deg, rgba(212, 255, 36, .15), #D4FF24 18%, #F6FFD0 50%, #D4FF24 82%, rgba(212, 255, 36, .15));
+  box-shadow: 0 0 22px 4px rgba(212, 255, 36, .5); animation: introEdge .72s ease-out var(--out) both;
+}
+.intro-sky .intro-edge { top: calc(var(--hz) - 3px); }
+.intro-ground .intro-edge { top: var(--hz); }
+@keyframes introEdge { 0% { opacity: 0; } 10% { opacity: 1; } 100% { opacity: .85; } }
+
+/* Over everything: GO! flash, vignette, film grain, tap sparks */
+.intro-flash {
+  position: absolute; inset: 0; z-index: 5; pointer-events: none; opacity: 0;
+  background: radial-gradient(75% 60% at 50% var(--sy), rgba(246, 255, 214, .95), rgba(212, 255, 36, .38) 38%, rgba(212, 255, 36, 0) 72%);
+  animation: introFlash .55s ease-out var(--b4) both;
+}
+@keyframes introFlash { 0% { opacity: 0; } 12% { opacity: .75; } 100% { opacity: 0; } }
+.intro-vignette { position: absolute; inset: 0; z-index: 6; pointer-events: none; background: radial-gradient(125% 95% at 50% 46%, transparent 50%, rgba(0, 0, 0, .62)); animation: introFade .3s ease var(--out) both; }
+.intro-grain {
+  position: absolute; inset: -60px; z-index: 7; pointer-events: none; opacity: .09;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.6 0 0 0 -.55'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E") 0 0 / 200px 200px;
+  animation: introGrain .4s steps(1) infinite, introFade .3s ease var(--out) both;
+}
+@keyframes introGrain { 0% { transform: translate(0, 0); } 25% { transform: translate(-41px, 23px); } 50% { transform: translate(19px, -37px); } 75% { transform: translate(-13px, 31px); } }
+@keyframes introFade { to { opacity: 0; } }
+.intro-fx { position: absolute; inset: 0; z-index: 8; pointer-events: none; }
+.intro-fx i { position: absolute; pointer-events: none; }
+.intro-tap { width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; border: 2px solid rgba(212, 255, 36, .9); box-shadow: 0 0 18px rgba(212, 255, 36, .5); }
+.intro-spark { width: 18px; height: 2px; margin-top: -1px; border-radius: 2px; transform-origin: 0 50%; }
